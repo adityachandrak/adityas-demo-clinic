@@ -39,10 +39,11 @@ resource "aws_cognito_user_group" "role" {
 }
 
 resource "aws_cognito_user_pool_client" "web" {
-  name                          = "web"
-  user_pool_id                  = aws_cognito_user_pool.clinic.id
-  generate_secret               = false # A browser cannot keep a secret.
-  explicit_auth_flows           = ["ALLOW_USER_SRP_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"]
+  name            = "web"
+  user_pool_id    = aws_cognito_user_pool.clinic.id
+  generate_secret = false # A browser cannot keep a secret.
+  # The admin flow needs AWS credentials. Only the API has them, for the one-click demo login.
+  explicit_auth_flows           = ["ALLOW_USER_SRP_AUTH", "ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_ADMIN_USER_PASSWORD_AUTH"]
   prevent_user_existence_errors = "ENABLED"
   enable_token_revocation       = true
 
@@ -55,4 +56,18 @@ resource "aws_cognito_user_pool_client" "web" {
     id_token      = "minutes"
     refresh_token = "days"
   }
+}
+
+# Shared by the five demo logins. Nobody types it; the API signs visitors in.
+# The value is drawn once, then kept in the private Terraform state.
+resource "terraform_data" "demo_password" {
+  input = uuid()
+
+  lifecycle {
+    ignore_changes = [input]
+  }
+}
+
+locals {
+  demo_password = sensitive("Demo-${terraform_data.demo_password.output}")
 }

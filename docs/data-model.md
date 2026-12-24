@@ -13,15 +13,22 @@ Keys: `PK`, `SK`. One index, `GSI1` (`GSI1PK`, `GSI1SK`). Expiry attribute: `ttl
 | Prescription | `PATIENT#<id>` | `RX#<time>#<id>` | | |
 | Appointment | `APPT#<id>` | `META` | `PATIENT#<id>#APPTS` | `<start>` |
 | Slot lock | `DOCTOR#<id>#<date>` | `SLOT#<HH:MM>` | | |
-| Waitlist entry | `WAIT#<date>` | `<created>#<id>` | | |
+| Day list | `DAY#<date>` | `<start>#<appointment id>` | | |
+| Waitlist entry | `WAIT#<date>` | `<patient id>#<service id>` | | |
 | Invoice | `INVOICE#<id>` | `META` | `INVOICES#<yyyy-mm>` | `<date>#<id>` |
 | Expense | `EXPENSES#<yyyy-mm>` | `<date>#<id>` | | |
-| Stock item | `STOCK#<id>` | `META` | `STOCK` | `<name>` |
-| Stock batch | `STOCK#<id>` | `BATCH#<id>` | `EXPIRY` | `<date>#<id>` |
-| Purchase order | `PO#<id>` | `META` | `POS` | `<status>#<date>` |
-| Staff member | `STAFF#<id>` | `PROFILE` | `STAFF` | `<name>` |
-| Shift, leave | `STAFF#<id>` | `SHIFT#<date>`, `LEAVE#<date>` | `ROSTER#<date>` | `<staff id>` |
-| Job, application | `JOB#<id>` | `META`, `APP#<id>` | `JOBS` | `<status>#<date>` |
+| Patient's invoice | `PATIENT#<id>` | `INV#<time>#<invoice id>` | | |
+| Stock item | `STOCK#<id>` | `META` | `STOCK` | `<name>#<id>` |
+| Stock batch | `STOCK#<id>` | `BATCH#<batch>` | | |
+| Purchase order | `PO#<id>` | `META` | `POS` | `<id>` |
+| Service, doctor | `SERVICES`, `DOCTORS` | `<id>` | | |
+| Staff member | `STAFF#<id>` | `PROFILE` | `STAFF` | `<name>#<id>` |
+| Shift | `STAFF#<id>` | `SHIFT#<date>` | `ROSTER#<date>` | `<staff id>` |
+| Leave request | `STAFF#<id>` | `LEAVE#<id>` | `LEAVES` | `<id>` |
+| Job | `JOB#<id>` | `META` | `JOBS` | `<status>#<id>` |
+| Application | `JOB#<id>` | `APP#<id>` | | |
+| Contact message | `CONTACT#<date>` | `<id>` | | |
+| Login link | `USER#<Cognito id>` | `LINK` | | |
 | Audit entry | `AUDIT#<date>` | `<time>#<id>` | | |
 
 ## Two people can never get the same slot
@@ -35,8 +42,8 @@ If any lock exists, DynamoDB rejects the whole transaction and the API returns `
 Cancelling deletes the locks and updates the appointment in one transaction. Moving an
 appointment takes the new locks and releases the old ones together.
 
-A day's schedule for one doctor is a single query on `DOCTOR#<id>#<date>`; each lock carries
-the appointment ID, patient name and service.
+A doctor's taken times are a single query on `DOCTOR#<id>#<date>`; the clinic's whole day is a query
+on `DAY#<date>`, followed by one batch read of the appointments.
 
 ## Conventions
 

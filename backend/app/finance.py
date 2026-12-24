@@ -1,0 +1,76 @@
+from datetime import timedelta
+
+from fastapi import APIRouter, HTTPException, Query
+
+import db
+import schemas as s
+from auth import User, allow
+from public import MonthQuery
+
+router = APIRouter()
+
+
+def this_month() -> str:
+    return f"{db.today():%Y-%m}"
+
+
+@router.get("/invoices", response_model=list[s.Invoice])
+def list_invoices(month: str | None = MonthQuery,
+                  user: User = allow("patient", "staff", "accountant", "doctor", "admin")):
+    if user.is_a("staff", "accountant", "doctor", "admin"):
+        return db.query(f"INVOICES#{month or this_month()}", index=True, newest=True)
+    rows = db.query(f"PATIENT#{user.patient_id}", "INV#", newest=True)
+    found = db.get_many([f"INVOICE#{row['invoiceId']}" for row in rows])
+    return [i for i in found if not month or i["GSI1PK"] == f"INVOICES#{month}"]
+
+
+@router.post("/invoices", response_model=s.Invoice, status_code=201)
+def create_invoice(body: s.InvoiceCreate, user: User = allow("staff", "accountant", "admin")):
+    patient = db.get(f"PATIENT#{body.patientId}", "PROFILE")
+    if not patient:
+        raise HTTPException(404, "No such patient.")
+    key, at, day = db.new_id(), db.iso(db.now()), db.today()
+    item = {"PK": f"INVOICE#{key}", "SK": "META", "GSI1PK": f"INVOICES#{day:%Y-%m}", "GSI1SK": f"{day}#{key}",
+            "id": key, "patientName": patient["name"], "status": "draft", "createdAt": at, **body.model_dump(),
+            # The server adds up the lines; a total sent by the browser is never trusted.
+            "totalPaise": sum(line.amountPaise for line in body.lines)}
+    db.write(db.put(item), db.put({"PK": f"PATIENT#{body.patientId}", "SK": f"INV#{at}#{key}", "invoiceId": key}),
+             db.audit(user.id, "invoice.create", key))
+    return item
+
+
+@router.post("/invoices/{invoiceId}/payments", response_model=s.Invoice)
+def mark_paid(invoiceId: s.Id, body: s.PaymentCreate, user: User = allow("staff", "accountant", "admin")):
+    item = db.get(f"INVOICE#{invoiceId}", fresh=True)
+    if not item:
+        raise HTTPException(404, "No such invoice.")
+    if item["status"] == "paid":
+        raise HTTPException(409, "This invoice is already paid.")
+    db.write(db.update(item["PK"], when={"status": item["status"]}, status="paid", method=body.method),
+             db.audit(user.id, "invoice.paid", invoiceId))
+    return item | {"status": "paid"}
+
+
+@router.get("/expenses", response_model=list[s.Expense])
+def list_expenses(month: str | None = MonthQuery, user: User = allow("accountant", "admin")):
+    return db.query(f"EXPENSES#{month or this_month()}", newest=True)
+
+
+@router.post("/expenses", response_model=s.Expense, status_code=201)
+def add_expense(body: s.ExpenseCreate, user: User = allow("accountant", "admin")):
+    if not timedelta(0) <= db.today() - body.date <= timedelta(days=366):
+        raise HTTPException(400, "Use a date within the last year.")
+    key = db.new_id()
+    item = {"PK": f"EXPENSES#{body.date:%Y-%m}", "SK": f"{body.date}#{key}", "id": key, **body.model_dump(mode="json")}
+    db.write(db.put(item), db.audit(user.id, "expense.add", key))
+    return item
+
+
+@router.get("/reports/finance", response_model=s.FinanceReport)
+def finance_report(month: str = Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$"), user: User = allow("accountant", "admin")):
+    invoices = db.query(f"INVOICES#{month}", index=True, limit=2000)
+    expenses = sum(int(e["amountPaise"]) for e in db.query(f"EXPENSES#{month}", limit=2000))
+    revenue = sum(int(i["totalPaise"]) for i in invoices if i["status"] == "paid")
+    billed = sum(int(i["totalPaise"]) for i in invoices)
+    return {"month": month, "revenuePaise": revenue, "outstandingPaise": billed - revenue,
+            "expensesPaise": expenses, "profitPaise": revenue - expenses}
