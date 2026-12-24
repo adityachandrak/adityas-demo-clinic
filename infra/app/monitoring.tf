@@ -17,6 +17,20 @@ locals {
       statistic  = "Sum"
       text       = "The API crashed at least once in five minutes."
     }
+    api-5xx = {
+      namespace  = "AWS/Lambda"
+      metric     = "Url5xxCount"
+      dimensions = { FunctionName = aws_lambda_function.api.function_name }
+      statistic  = "Sum"
+      text       = "The API answered at least one request with a server error."
+    }
+    reset-errors = {
+      namespace  = "AWS/Lambda"
+      metric     = "Errors"
+      dimensions = { FunctionName = aws_lambda_function.reset.function_name }
+      statistic  = "Sum"
+      text       = "The demo data reset failed."
+    }
     api-throttles = {
       namespace  = "AWS/Lambda"
       metric     = "Throttles"

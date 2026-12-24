@@ -19,6 +19,10 @@ output "user_pool_client_id" {
   value = aws_cognito_user_pool_client.web.id
 }
 
+output "reset_function" {
+  value = aws_lambda_function.reset.function_name
+}
+
 output "table_name" {
   value = aws_dynamodb_table.clinic.name
 }

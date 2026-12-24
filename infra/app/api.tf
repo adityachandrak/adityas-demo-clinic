@@ -1,6 +1,7 @@
+# backend/build.sh fills backend/dist. Run it before every plan.
 data "archive_file" "api" {
   type        = "zip"
-  source_dir  = "${path.module}/../../backend/app"
+  source_dir  = "${path.module}/../../backend/dist"
   output_path = "${path.module}/.build/api.zip"
   excludes    = ["**/__pycache__/**", "**/.DS_Store"]
 }
@@ -21,7 +22,7 @@ resource "aws_iam_role" "api" {
   assume_role_policy = data.aws_iam_policy_document.lambda_trust.json
 }
 
-# Only what the health check needs. Phase 3 adds each action as it is used.
+# Named actions on one table and one user pool, nothing wider.
 data "aws_iam_policy_document" "api" {
   statement {
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
@@ -29,8 +30,16 @@ data "aws_iam_policy_document" "api" {
   }
 
   statement {
-    actions   = ["dynamodb:GetItem"]
-    resources = [aws_dynamodb_table.clinic.arn]
+    actions = [
+      "dynamodb:GetItem", "dynamodb:BatchGetItem", "dynamodb:Query",
+      "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem",
+    ]
+    resources = [aws_dynamodb_table.clinic.arn, "${aws_dynamodb_table.clinic.arn}/index/GSI1"]
+  }
+
+  statement {
+    actions   = ["cognito-idp:AdminInitiateAuth"]
+    resources = [aws_cognito_user_pool.clinic.arn]
   }
 }
 
@@ -53,13 +62,16 @@ resource "aws_lambda_function" "api" {
   handler                        = "main.handler"
   filename                       = data.archive_file.api.output_path
   source_code_hash               = data.archive_file.api.output_base64sha256
-  memory_size                    = 256
-  timeout                        = 10
+  memory_size                    = 1024 # More memory also means more CPU, so a cold start is shorter.
+  timeout                        = 15
   reserved_concurrent_executions = var.api_reserved_concurrency
 
   environment {
     variables = {
-      TABLE_NAME = aws_dynamodb_table.clinic.name
+      TABLE_NAME    = aws_dynamodb_table.clinic.name
+      USER_POOL_ID  = aws_cognito_user_pool.clinic.id
+      CLIENT_ID     = aws_cognito_user_pool_client.web.id
+      DEMO_PASSWORD = local.demo_password
     }
   }
 

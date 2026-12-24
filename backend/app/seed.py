@@ -1,0 +1,229 @@
+"""Fills the table with fictional data and prepares the five demo logins.
+
+Runs as its own Lambda function that no visitor can reach. Running it again
+wipes visitors' changes and starts fresh; a schedule does so every night.
+"""
+
+import os
+import random
+from datetime import datetime, timedelta
+
+import boto3
+from boto3.dynamodb.conditions import Attr
+
+import db
+from schedule import lock_keys, openings
+
+SERVICES = [
+    ("Check-up and advice", "General", 300, 30), ("Digital X-ray", "General", 250, 30),
+    ("Cleaning and polishing", "General", 1000, 30), ("Children's dentistry", "General", 500, 30),
+    ("Tooth filling", "Treatment", 1200, 30), ("Root canal", "Treatment", 4500, 60),
+    ("Tooth removal", "Treatment", 1000, 30), ("Gum treatment", "Treatment", 2500, 60),
+    ("Same-day pain relief", "Treatment", 500, 30), ("Crown and bridge", "Replacement", 4000, 60),
+    ("Dental implant", "Replacement", 25000, 90), ("Dentures", "Replacement", 12000, 60),
+    ("Teeth whitening", "Cosmetic", 6000, 60), ("Veneers", "Cosmetic", 8000, 60),
+    ("Braces", "Alignment", 30000, 60), ("Clear aligners", "Alignment", 60000, 60)]
+TEAM = [("Ananya Rao", "doctor"), ("Vikram Sethi", "doctor"), ("Meera Joshi", "staff"), ("Rohan Das", "staff"),
+        ("Kavita Nair", "staff"), ("Sana Khan", "staff"), ("Imran Shaikh", "accountant"), ("Aditya Kumar", "admin")]
+PATIENTS = ["Priya Sharma", "Arjun Mehta", "Neha Verma", "Karan Patel", "Ritu Singh", "Suresh Yadav", "Anjali Gupta",
+            "Deepak Sahu", "Pooja Mishra", "Rahul Tiwari", "Sunita Devi", "Manish Agrawal", "Kiran Bai", "Nikhil Jain",
+            "Farah Ali", "George Thomas", "Lakshmi Iyer", "Harpreet Kaur", "Sanjay Dubey", "Tara Bose"]
+STOCK = [("Lidocaine 2% cartridge", "cartridge", 120, 50), ("Amoxicillin 500 mg", "strip", 40, 30),
+         ("Ibuprofen 400 mg", "strip", 18, 25), ("Paracetamol 650 mg", "strip", 60, 30),
+         ("Chlorhexidine mouthwash", "bottle", 14, 10), ("Composite resin", "syringe", 9, 10),
+         ("Nitrile gloves", "box", 32, 15), ("Surgical masks", "box", 25, 10), ("Gutta-percha points", "box", 7, 5),
+         ("Suture 3-0", "piece", 45, 20), ("Fluoride varnish", "tube", 6, 8), ("Alginate", "pack", 11, 5)]
+
+
+def rows(rng: random.Random, today) -> tuple[list[dict], dict]:
+    out, ids = [], {}
+    new = db.new_id
+
+    def stamp(day, hour=12):
+        return db.iso(datetime(day.year, day.month, day.day, hour, tzinfo=db.IST))
+
+    services = []
+    for name, category, rupees, minutes in SERVICES:
+        services.append({"PK": "SERVICES", "SK": (key := new()), "id": key, "name": name, "category": category,
+                         "startingPricePaise": rupees * 100, "durationMinutes": minutes})
+    out += services
+
+    team = []
+    for name, role in TEAM:
+        title = f"Dr. {name}" if role == "doctor" else name
+        key = new()
+        team.append({"PK": f"STAFF#{key}", "SK": "PROFILE", "GSI1PK": "STAFF", "GSI1SK": f"{title.lower()}#{key}",
+                     "id": key, "name": title, "role": role, "active": True,
+                     "email": f"{name.split()[0].lower()}@example.com"})
+        ids.setdefault(role, {"staffId": key, "name": title})
+    out += team
+    doctors = [member for member in team if member["role"] == "doctor"]
+    for member, (degree, field) in zip(doctors, [("BDS, MDS", "Root canals, crowns and implants"),
+                                                 ("BDS, MDS", "Braces and children's dentistry")]):
+        out.append({"PK": "DOCTORS", "SK": member["id"], "id": member["id"], "name": member["name"],
+                    "qualification": degree, "speciality": field})
+
+    patients = []
+    for i, name in enumerate(PATIENTS):
+        key = new()
+        patients.append({"PK": f"PATIENT#{key}", "SK": "PROFILE", "GSI1PK": "PATIENTS",
+                         "GSI1SK": f"{name.lower()}#{key}", "id": key, "name": name,
+                         "phone": f"+91 00000 {i + 1:05d}", "email": f"{name.split()[0].lower()}@example.com",
+                         "dateOfBirth": f"{rng.randint(1955, 2005)}-{rng.randint(1, 12):02d}-{rng.randint(1, 28):02d}",
+                         "allergies": [["Penicillin"], ["Latex"], ["Ibuprofen"]][i % 3] if i % 5 == 0 else []})
+    out += patients
+    ids["patient"] = {"patientId": patients[0]["id"], "name": patients[0]["name"]}
+
+    def invoice(patient, service, day, paid):
+        key, at = new(), stamp(day, 13)
+        out.append({"PK": f"INVOICE#{key}", "SK": "META", "GSI1PK": f"INVOICES#{day:%Y-%m}", "GSI1SK": f"{day}#{key}",
+                    "id": key, "patientId": patient["id"], "patientName": patient["name"], "createdAt": at,
+                    "lines": [{"description": service["name"], "amountPaise": service["startingPricePaise"]}],
+                    "totalPaise": service["startingPricePaise"], "status": "paid" if paid else "issued"})
+        out.append({"PK": patient["PK"], "SK": f"INV#{at}#{key}", "invoiceId": key})
+
+    common = [service for service in services if service["durationMinutes"] <= 60 and
+              service["startingPricePaise"] <= 800000]
+    now, upcoming = db.now(), 0
+    for offset in range(-14, 11):
+        day = today + timedelta(days=offset)
+        for doctor in doctors:
+            taken: set = set()
+            for _ in range(5 if offset <= 0 else 3):
+                # The demo patient gets two upcoming visits, so visitors have something to move or cancel.
+                demo = offset in (2, 3, 5, 6) and doctor is doctors[0] and not taken and upcoming < 2
+                patient = patients[0] if demo else rng.choice(patients if offset <= 0 else patients[1:])
+                service = rng.choice(common)
+                minutes = service["durationMinutes"]
+                options = [start for start in openings(day, minutes)
+                           if not taken.intersection(lock_keys(doctor["id"], start, minutes))]
+                if not options:
+                    continue
+                start, key = rng.choice(options), new()
+                upcoming += demo
+                taken.update(lock_keys(doctor["id"], start, minutes))
+                past = start < now
+                status = rng.choices(["completed", "no_show"], [9, 1])[0] if past else "booked"
+                out.append({"PK": f"APPT#{key}", "SK": "META", "GSI1PK": f"{patient['PK']}#APPTS",
+                            "GSI1SK": db.iso(start), "id": key, "patientId": patient["id"],
+                            "patientName": patient["name"], "doctorId": doctor["id"], "serviceId": service["id"],
+                            "serviceName": service["name"], "durationMinutes": minutes, "start": db.iso(start),
+                            "status": status})
+                out.append({"PK": f"DAY#{day}", "SK": f"{db.iso(start)}#{key}", "appointmentId": key})
+                out += [{"PK": pk, "SK": sk, "appointmentId": key}
+                        for pk, sk in lock_keys(doctor["id"], start, minutes)]
+                if status == "completed":
+                    invoice(patient, service, day, rng.random() < 0.8)
+
+    for back in range(15, 90, 2):
+        invoice(rng.choice(patients), rng.choice(common), today - timedelta(days=back), rng.random() < 0.95)
+    for month in range(3):
+        day = today.replace(year=today.year - (today.month <= month), month=(today.month - month - 1) % 12 + 1, day=1)
+        for category, rupees in [("Rent", 25000), ("Electricity", 4200), ("Dental supplies", 9800), ("Lab fees", 6500)]:
+            key = new()
+            out.append({"PK": f"EXPENSES#{day:%Y-%m}", "SK": f"{day}#{key}", "id": key, "date": str(day),
+                        "category": category, "amountPaise": rupees * 100})
+
+    for i, patient in enumerate(patients):
+        at, key, doctor = stamp(today - timedelta(days=20 + i)), new(), doctors[i % 2]
+        out.append({"PK": patient["PK"], "SK": f"NOTE#{at}#{key}", "id": key, "authorId": doctor["id"],
+                    "createdAt": at, "text": rng.choice(["Mild sensitivity in the lower left. Review in six months.",
+                                                         "Filling placed, bite checked. No pain on follow-up.",
+                                                         "Early gum inflammation. Cleaning advised."])})
+        for tooth in rng.sample([f"{q}{n}" for q in range(1, 5) for n in range(1, 9)], 4):
+            out.append({"PK": patient["PK"], "SK": f"TOOTH#{tooth}", "tooth": tooth,
+                        "status": rng.choice(["filled", "decayed", "crown", "root_canal", "missing"])})
+        if i % 2 == 0:
+            key = new()
+            out.append({"PK": patient["PK"], "SK": f"RX#{at}#{key}", "id": key, "doctorId": doctor["id"],
+                        "createdAt": at, "medicines": [{"name": "Chlorhexidine mouthwash (sample)",
+                                                        "dosage": "As directed by the dentist", "days": 7}]})
+
+    items = []
+    for i, (name, unit, quantity, level) in enumerate(STOCK):
+        key, first = new(), quantity // 3
+        near, far = today + timedelta(days=12 + 9 * i), today + timedelta(days=300 + 20 * i)
+        batches = [("A" + str(100 + i), first, near), ("B" + str(100 + i), quantity - first, far)]
+        items.append({"PK": f"STOCK#{key}", "SK": "META", "GSI1PK": "STOCK", "GSI1SK": f"{name.lower()}#{key}",
+                      "id": key, "name": name, "unit": unit, "quantity": quantity, "reorderLevel": level,
+                      "nextExpiry": str(near), "version": 1})
+        out += [{"PK": f"STOCK#{key}", "SK": f"BATCH#{batch}", "batch": batch, "quantity": count,
+                 "expiry": str(expiry)} for batch, count, expiry in batches]
+    out += items
+    for supplier, status, item in [("Sample Dental Supplies", "draft", items[2]),
+                                   ("Sample Dental Supplies", "approved", items[5]),
+                                   ("Demo Pharma Distributors", "received", items[0])]:
+        key = new()
+        out.append({"PK": f"PO#{key}", "SK": "META", "GSI1PK": "POS", "GSI1SK": key, "id": key, "supplier": supplier,
+                    "status": status, "lines": [{"itemId": item["id"], "quantity": 50}]})
+
+    for offset in range(-3, 11):
+        day = today + timedelta(days=offset)
+        if day.weekday() == 6:
+            continue
+        for i, member in enumerate(team[:7]):
+            opens, closes = (10, 18) if i % 2 else (13, 21)
+            out.append({"PK": member["PK"], "SK": f"SHIFT#{day}", "GSI1PK": f"ROSTER#{day}", "GSI1SK": member["id"],
+                        "staffId": member["id"], "staffName": member["name"], "start": stamp(day, opens),
+                        "end": stamp(day, closes)})
+    for member, status, after in [(team[3], "pending", 6), (team[4], "approved", 9)]:
+        key, day = new(), today + timedelta(days=after)
+        out.append({"PK": member["PK"], "SK": f"LEAVE#{key}", "GSI1PK": "LEAVES", "GSI1SK": key, "id": key,
+                    "staffId": member["id"], "staffName": member["name"], "from": str(day),
+                    "to": str(day + timedelta(days=1)), "status": status, "reason": "Family function"})
+
+    for title, text, people in [
+        ("Dental assistant", "Chairside support, instrument care and patient comfort. Sample listing.",
+         [("Asha Kulkarni", "applied"), ("Mohit Rawat", "interview")]),
+        ("Front desk executive", "Greets patients, manages the queue and bills. Sample listing.",
+         [("Leela Menon", "shortlisted")])]:
+        job = new()
+        out.append({"PK": f"JOB#{job}", "SK": "META", "GSI1PK": "JOBS", "GSI1SK": f"open#{job}", "id": job,
+                    "title": title, "description": text, "status": "open"})
+        for i, (name, stage) in enumerate(people):
+            key = new()
+            out.append({"PK": f"JOB#{job}", "SK": f"APP#{key}", "id": key, "name": name, "stage": stage,
+                        "email": f"{name.split()[0].lower()}@example.com", "phone": f"+91 00000 {900 + i:05d}",
+                        "summary": "Two years of clinic experience. Fictional applicant."})
+    return out, ids
+
+
+def demo_logins(ids: dict) -> list[dict]:
+    cognito, pool = boto3.client("cognito-idp"), os.environ["USER_POOL_ID"]
+    links = []
+    for role, person in ids.items():
+        name = f"demo-{role}@example.com"
+        try:
+            cognito.admin_create_user(UserPoolId=pool, Username=name, MessageAction="SUPPRESS", UserAttributes=[
+                {"Name": "email", "Value": name}, {"Name": "email_verified", "Value": "true"}])
+        except cognito.exceptions.UsernameExistsException:
+            pass
+        cognito.admin_set_user_password(UserPoolId=pool, Username=name, Password=os.environ["DEMO_PASSWORD"],
+                                        Permanent=True)
+        cognito.admin_add_user_to_group(UserPoolId=pool, Username=name, GroupName=role)
+        user = cognito.admin_get_user(UserPoolId=pool, Username=name)
+        sub = next(a["Value"] for a in user["UserAttributes"] if a["Name"] == "sub")
+        links.append({"PK": f"USER#{sub}", "SK": "LINK", **person})
+    return links
+
+
+def handler(event, context):
+    today = db.today()
+    fresh, ids = rows(random.Random(str(today)), today)
+    fresh += demo_logins(ids)
+    table = db.table()
+    # Logins are kept, so a real administrator's link survives a reset.
+    scan, removed = {"ProjectionExpression": "PK, SK", "FilterExpression": ~Attr("PK").begins_with("USER#")}, 0
+    with table.batch_writer() as batch:
+        while True:
+            page = table.scan(**scan)
+            for key in page["Items"]:
+                batch.delete_item(Key=key)
+                removed += 1
+            if "LastEvaluatedKey" not in page:
+                break
+            scan["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+    with table.batch_writer() as batch:
+        for item in fresh:
+            batch.put_item(Item=item)
+    return {"removed": removed, "written": len(fresh), "logins": len(ids)}

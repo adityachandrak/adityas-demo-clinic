@@ -26,3 +26,6 @@ hiding a button in the UI is never the control. Anything not listed is denied.
 - AI assistants call the same API with the signed-in user's token, so they can never exceed that user.
 - Public demo logins see fictional data only, cannot manage users, and are reset nightly.
 - The real Admin account requires MFA and is separate from the demo Admin.
+- Because anyone can open the demo Admin, a job applicant's email and phone are masked before saving, and
+  no API returns contact-form messages. They are deleted at the nightly reset.
+- The browser gets Cognito's ID token only. It cannot change the shared demo account's password.

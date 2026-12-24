@@ -1,40 +1,73 @@
-"""Clinic API. Phase 2 answers the health check only; phase 3 adds FastAPI."""
+"""Clinic API: FastAPI on AWS Lambda behind CloudFront."""
 
 import json
-import os
 
-import boto3
-from botocore.config import Config
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from mangum import Mangum
+from starlette.exceptions import HTTPException
 
-_table = None
+import appointments
+import db
+import finance
+import patients
+import people
+import public
+import stock
+from schemas import Health
+
+CODES = {400: "invalid", 401: "unauthenticated", 403: "forbidden", 404: "not_found", 405: "not_allowed",
+         409: "conflict", 429: "too_many"}
+
+# The contract is published in docs/openapi.yaml; the live API does not describe itself.
+app = FastAPI(title="Aditya's Demo Clinic API", openapi_url=None)
 
 
-def table():
-    global _table
-    if _table is None:
-        config = Config(connect_timeout=2, read_timeout=2, retries={"total_max_attempts": 2})
-        _table = boto3.resource("dynamodb", config=config).Table(os.environ["TABLE_NAME"])
-    return _table
+def problem(status: int, message: str) -> JSONResponse:
+    return JSONResponse({"code": CODES.get(status, "error"), "message": message}, status)
 
 
-def reply(status, body):
-    return {
-        "statusCode": status,
-        "headers": {"content-type": "application/json", "cache-control": "no-store"},
-        "body": json.dumps(body),
-    }
+@app.exception_handler(HTTPException)
+def http_error(_: Request, error: HTTPException):
+    return problem(error.status_code, str(error.detail))
 
 
-def handler(event, context):
-    http = event.get("requestContext", {}).get("http", {})
-    if (http.get("method"), event.get("rawPath")) != ("GET", "/api/health"):
-        return reply(404, {"code": "not_found", "message": "No such endpoint."})
+@app.exception_handler(RequestValidationError)
+def invalid(_: Request, error: RequestValidationError):
+    first = error.errors()[0]
+    where = ".".join(str(part) for part in first["loc"][1:])
+    return problem(400, f"{where}: {first['msg']}".removeprefix(": ")[:500])
 
+
+@app.exception_handler(db.Conflict)
+def conflict(_: Request, error: db.Conflict):
+    return problem(409, "Someone else just changed this. Refresh and try again.")
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
     try:
-        table().get_item(Key={"PK": "HEALTH", "SK": "HEALTH"})
+        response = await call_next(request)
     except Exception as error:
         # The reason goes to the log, never to the visitor.
-        print(json.dumps({"level": "error", "check": "database", "error": repr(error)}))
-        return reply(503, {"status": "unhealthy", "database": "unreachable"})
+        print(json.dumps({"level": "error", "path": request.url.path, "error": repr(error)[:1000]}))
+        response = problem(500, "Something went wrong on our side.")
+    response.headers["cache-control"] = "no-store"
+    return response
 
-    return reply(200, {"status": "healthy", "database": "ok"})
+
+@app.get("/api/health", response_model=Health)
+def health():
+    try:
+        db.get("HEALTH", "HEALTH")
+    except Exception as error:
+        print(json.dumps({"level": "error", "check": "database", "error": repr(error)[:1000]}))
+        return JSONResponse({"status": "unhealthy", "database": "unreachable"}, 503)
+    return {"status": "healthy", "database": "ok"}
+
+
+for module in (public, appointments, patients, finance, stock, people):
+    app.include_router(module.router, prefix="/api")
+
+handler = Mangum(app, lifespan="off")

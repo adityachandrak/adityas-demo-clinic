@@ -7,7 +7,8 @@ AI assistants, and automation, running serverless on AWS.
 
 ## Status
 
-Phase 2 of 10: the website and a health-check API run on AWS. Booking on the site is still a demo.
+Phase 3 of 10: the full clinic API runs on AWS with fictional data, role checks and one-click demo logins.
+The website starts using it in phase 4.
 
 ## Stack
 
@@ -26,7 +27,8 @@ Phase 2 of 10: the website and a health-check API run on AWS. Booking on the sit
 
 ```
 frontend/          React app (phase 4 and 5)
-backend/           FastAPI app (phase 3)
+backend/           FastAPI app, demo data and tests
+scripts/           Live API check
 infra/bootstrap/   Run once by hand: state bucket, GitHub OIDC role, budget alert
 infra/app/         Website, API, database, sign-in, queues, alarms
 docs/              API contract, data model, permissions, setup
@@ -37,6 +39,7 @@ docs/              API contract, data model, permissions, setup
 
 1. [docs/SETUP.md](docs/SETUP.md): connect GitHub and AWS.
 2. [docs/PHASE-2.md](docs/PHASE-2.md): put the site and API online.
+3. [docs/PHASE-3.md](docs/PHASE-3.md): the clinic backend and demo data.
 
 ## Design documents
 
