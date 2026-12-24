@@ -1,0 +1,28 @@
+# Permissions
+
+Roles are Cognito groups. The API checks the role **and** record ownership on every request;
+hiding a button in the UI is never the control. Anything not listed is denied.
+
+| Area | Patient | Staff | Accountant | Doctor | Admin |
+| --- | --- | --- | --- | --- | --- |
+| Services, free slots | Read | Read | Read | Read | Read, write |
+| Appointments | Own: read, book, move, cancel | All: read, write | None | All: read, write | All: read, write |
+| Patient contact details | Own: read, write | All: read, write | Name only, on invoices | All: read | All: read, write |
+| Clinical record, dental chart | Own: read | Allergy alert only | None | All: read, write | Read |
+| Prescriptions | Own: read | None | None | All: read, write | Read |
+| Invoices | Own: read | Create draft, mark paid | All: read, write | Read | All: read, write |
+| Expenses, payroll, reports | None | None | Read, write | None | Read, write |
+| Medicine and stock | None | Read, write | Read | Read | Read, write |
+| Purchase orders | None | Draft | Read | None | Approve |
+| Staff, shifts, leave | None | Own: read, request leave | Own: read, request leave | Own: read, request leave | All: read, write |
+| Hiring | None | None | None | None | Read, write |
+| Audit log | None | None | None | None | Read |
+
+## Rules
+
+- Self-registration always creates a Patient. Only an Admin assigns other roles.
+- A patient asking for another patient's record gets `404`, so the API does not confirm it exists.
+- Reading a clinical record writes an audit entry, not only changing it.
+- AI assistants call the same API with the signed-in user's token, so they can never exceed that user.
+- Public demo logins see fictional data only, cannot manage users, and are reset nightly.
+- The real Admin account requires MFA and is separate from the demo Admin.

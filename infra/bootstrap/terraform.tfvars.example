@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars and fill in. The copy is git-ignored.
+github_owner_id = "0"
+github_repo_id  = "0"
+budget_email    = "you@example.com"
+
+# Set to false if this AWS account already has a GitHub OIDC provider.
+create_github_oidc_provider = true

@@ -1,0 +1,2467 @@
+openapi: 3.1.0
+info:
+  title: Aditya's Demo Clinic API
+  version: 0.1.0
+  description: 'Portfolio demo. Not a real clinic; all data is fictional.
+
+    `x-roles` lists who may call an operation. Ownership rules are in permissions.md.'
+servers:
+- url: /api
+security:
+- cognito: []
+paths:
+  /health:
+    get:
+      tags:
+      - Public
+      operationId: getHealth
+      summary: Liveness check
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /services:
+    get:
+      tags:
+      - Public
+      operationId: listServices
+      summary: Treatments and starting prices
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Service'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /doctors:
+    get:
+      tags:
+      - Public
+      operationId: listDoctors
+      summary: Doctors
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Doctor'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /slots:
+    get:
+      tags:
+      - Public
+      operationId: listSlots
+      summary: Free start times
+      security: []
+      parameters:
+      - name: date
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: serviceId
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 26
+          maxLength: 26
+      - name: doctorId
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 26
+          maxLength: 26
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Slot'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /contact:
+    post:
+      tags:
+      - Public
+      operationId: sendContactMessage
+      summary: Contact form
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContactMessage'
+      responses:
+        '202':
+          description: Accepted
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /me:
+    get:
+      tags:
+      - Account
+      operationId: getMe
+      summary: Signed-in user and roles
+      x-roles:
+      - patient
+      - staff
+      - accountant
+      - doctor
+      - admin
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /appointments:
+    get:
+      tags:
+      - Appointments
+      operationId: listAppointments
+      summary: Patients see only their own
+      x-roles:
+      - patient
+      - staff
+      - doctor
+      - admin
+      parameters:
+      - name: date
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: doctorId
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 26
+          maxLength: 26
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Appointment'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    post:
+      tags:
+      - Appointments
+      operationId: bookAppointment
+      summary: Book; 409 if the slot was just taken
+      x-roles:
+      - patient
+      - staff
+      - doctor
+      - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointmentCreate'
+      responses:
+        '201':
+          description: Booked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appointment'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /appointments/{appointmentId}:
+    parameters:
+    - name: appointmentId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    patch:
+      tags:
+      - Appointments
+      operationId: updateAppointment
+      summary: Move, check in, complete or cancel. Patients may only move or cancel their own.
+      x-roles:
+      - patient
+      - staff
+      - doctor
+      - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointmentUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appointment'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /waitlist:
+    post:
+      tags:
+      - Appointments
+      operationId: joinWaitlist
+      summary: Ask for an earlier slot
+      x-roles:
+      - patient
+      - staff
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WaitlistCreate'
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WaitlistEntry'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /patients:
+    get:
+      tags:
+      - Patients
+      operationId: listPatients
+      summary: Search by name
+      x-roles:
+      - staff
+      - doctor
+      - admin
+      parameters:
+      - name: name
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 80
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Patient'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    post:
+      tags:
+      - Patients
+      operationId: createPatient
+      summary: Register a walk-in patient
+      x-roles:
+      - staff
+      - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientCreate'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Patient'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /patients/{patientId}:
+    parameters:
+    - name: patientId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    get:
+      tags:
+      - Patients
+      operationId: getPatient
+      summary: Contact details
+      x-roles:
+      - patient
+      - staff
+      - doctor
+      - admin
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Patient'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /patients/{patientId}/record:
+    parameters:
+    - name: patientId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    get:
+      tags:
+      - Clinical
+      operationId: getRecord
+      summary: Notes, dental chart, prescriptions. Audited.
+      x-roles:
+      - patient
+      - doctor
+      - admin
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClinicalRecord'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /patients/{patientId}/notes:
+    parameters:
+    - name: patientId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    post:
+      tags:
+      - Clinical
+      operationId: addNote
+      summary: Add a clinical note
+      x-roles:
+      - doctor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoteCreate'
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Note'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /patients/{patientId}/teeth/{tooth}:
+    parameters:
+    - name: patientId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    - name: tooth
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: ^[1-4][1-8]$
+    put:
+      tags:
+      - Clinical
+      operationId: setTooth
+      summary: Update one tooth on the chart
+      x-roles:
+      - doctor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ToothUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tooth'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /patients/{patientId}/prescriptions:
+    parameters:
+    - name: patientId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    post:
+      tags:
+      - Clinical
+      operationId: addPrescription
+      summary: Write a prescription
+      x-roles:
+      - doctor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrescriptionCreate'
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Prescription'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /patients/{patientId}/uploads:
+    parameters:
+    - name: patientId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    post:
+      tags:
+      - Clinical
+      operationId: createUpload
+      summary: Short-lived upload link for a report
+      x-roles:
+      - patient
+      - doctor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadCreate'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadLink'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /invoices:
+    get:
+      tags:
+      - Finance
+      operationId: listInvoices
+      summary: Patients see only their own
+      x-roles:
+      - patient
+      - staff
+      - accountant
+      - doctor
+      - admin
+      parameters:
+      - name: month
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^\d{4}-(0[1-9]|1[0-2])$
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Invoice'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    post:
+      tags:
+      - Finance
+      operationId: createInvoice
+      summary: Create a draft invoice
+      x-roles:
+      - staff
+      - accountant
+      - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoiceCreate'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /invoices/{invoiceId}/payments:
+    parameters:
+    - name: invoiceId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    post:
+      tags:
+      - Finance
+      operationId: markPaid
+      summary: Record a demo payment. No money moves.
+      x-roles:
+      - staff
+      - accountant
+      - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentCreate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /expenses:
+    post:
+      tags:
+      - Finance
+      operationId: addExpense
+      summary: Record an expense
+      x-roles:
+      - accountant
+      - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpenseCreate'
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Expense'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /reports/finance:
+    get:
+      tags:
+      - Finance
+      operationId: getFinanceReport
+      summary: Monthly revenue, expenses, profit
+      x-roles:
+      - accountant
+      - admin
+      parameters:
+      - name: month
+        in: query
+        required: true
+        schema:
+          type: string
+          pattern: ^\d{4}-(0[1-9]|1[0-2])$
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinanceReport'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /stock:
+    get:
+      tags:
+      - Stock
+      operationId: listStock
+      summary: Medicines and materials
+      x-roles:
+      - staff
+      - accountant
+      - doctor
+      - admin
+      parameters:
+      - name: filter
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - low
+          - expiring
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StockItem'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /stock/{itemId}/movements:
+    parameters:
+    - name: itemId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    post:
+      tags:
+      - Stock
+      operationId: moveStock
+      summary: Receive, use or write off stock; 409 if it would go below zero
+      x-roles:
+      - staff
+      - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockMovement'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockItem'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /purchase-orders:
+    get:
+      tags:
+      - Stock
+      operationId: listPurchaseOrders
+      summary: Purchase orders
+      x-roles:
+      - staff
+      - accountant
+      - admin
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PurchaseOrder'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /purchase-orders/{orderId}/approval:
+    parameters:
+    - name: orderId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    post:
+      tags:
+      - Stock
+      operationId: approvePurchaseOrder
+      summary: Approve a draft
+      x-roles:
+      - admin
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrder'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /staff:
+    get:
+      tags:
+      - Staff
+      operationId: listStaff
+      summary: Team list
+      x-roles:
+      - admin
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StaffMember'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    post:
+      tags:
+      - Staff
+      operationId: addStaff
+      summary: Add a team member and role
+      x-roles:
+      - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffCreate'
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffMember'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /roster:
+    get:
+      tags:
+      - Staff
+      operationId: getRoster
+      summary: Shifts. Non-admins see only their own.
+      x-roles:
+      - staff
+      - accountant
+      - doctor
+      - admin
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Shift'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /leave-requests:
+    post:
+      tags:
+      - Staff
+      operationId: requestLeave
+      summary: Ask for leave
+      x-roles:
+      - staff
+      - accountant
+      - doctor
+      - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeaveCreate'
+      responses:
+        '201':
+          description: Requested
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaveRequest'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /jobs:
+    get:
+      tags:
+      - Hiring
+      operationId: listJobs
+      summary: Open positions
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Job'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    post:
+      tags:
+      - Hiring
+      operationId: createJob
+      summary: Publish a position
+      x-roles:
+      - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobCreate'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /jobs/{jobId}/applications:
+    parameters:
+    - name: jobId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    post:
+      tags:
+      - Hiring
+      operationId: apply
+      summary: Apply for a position
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplicationCreate'
+      responses:
+        '202':
+          description: Accepted
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    get:
+      tags:
+      - Hiring
+      operationId: listApplications
+      summary: Applicants
+      x-roles:
+      - admin
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Application'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /jobs/{jobId}/applications/{applicationId}:
+    parameters:
+    - name: jobId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    - name: applicationId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    patch:
+      tags:
+      - Hiring
+      operationId: moveApplication
+      summary: Move to another stage. Always a human decision.
+      x-roles:
+      - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplicationUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Application'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /assistant/messages:
+    post:
+      tags:
+      - Assistant
+      operationId: sendAssistantMessage
+      summary: Chat. Tools are limited to the caller's role.
+      x-roles:
+      - patient
+      - staff
+      - doctor
+      - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssistantMessage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantReply'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /assistant/actions/{actionId}/confirmation:
+    parameters:
+    - name: actionId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    post:
+      tags:
+      - Assistant
+      operationId: confirmAssistantAction
+      summary: Run an action the assistant proposed
+      x-roles:
+      - patient
+      - staff
+      - doctor
+      - admin
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionResult'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /audit:
+    get:
+      tags:
+      - Audit
+      operationId: listAudit
+      summary: Who read or changed what
+      x-roles:
+      - admin
+      parameters:
+      - name: date
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditEntry'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+components:
+  securitySchemes:
+    cognito:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Invalid:
+      description: Input failed validation
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthenticated:
+      description: Missing or expired token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Role not allowed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Not found, or not yours
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: State changed; refresh and retry
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    TooMany:
+      description: Rate limit reached
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 60
+        message:
+          type: string
+          minLength: 1
+          maxLength: 500
+      required:
+      - code
+      - message
+    Health:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum:
+          - ok
+        version:
+          type: string
+          minLength: 1
+          maxLength: 40
+      required:
+      - status
+      - version
+    Service:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        category:
+          type: string
+          minLength: 1
+          maxLength: 60
+        startingPricePaise:
+          type: integer
+          minimum: 0
+          description: Amount in paise
+        durationMinutes:
+          type: integer
+          multipleOf: 30
+          minimum: 30
+          maximum: 240
+      required:
+      - id
+      - name
+      - category
+      - startingPricePaise
+      - durationMinutes
+    Doctor:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        qualification:
+          type: string
+          minLength: 1
+          maxLength: 200
+        speciality:
+          type: string
+          minLength: 1
+          maxLength: 200
+      required:
+      - id
+      - name
+      - qualification
+      - speciality
+    Slot:
+      type: object
+      additionalProperties: false
+      properties:
+        doctorId:
+          type: string
+          minLength: 26
+          maxLength: 26
+        start:
+          type: string
+          format: date-time
+      required:
+      - doctorId
+      - start
+    ContactMessage:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        email:
+          type: string
+          format: email
+        message:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - name
+      - email
+      - message
+    Me:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        roles:
+          type: array
+          items:
+            type: string
+            enum:
+            - patient
+            - staff
+            - accountant
+            - doctor
+            - admin
+          maxItems: 100
+      required:
+      - id
+      - name
+      - roles
+    Appointment:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        patientId:
+          type: string
+          minLength: 26
+          maxLength: 26
+        doctorId:
+          type: string
+          minLength: 26
+          maxLength: 26
+        serviceId:
+          type: string
+          minLength: 26
+          maxLength: 26
+        start:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - booked
+          - checked_in
+          - completed
+          - cancelled
+          - no_show
+        notes:
+          type: string
+          minLength: 1
+          maxLength: 500
+      required:
+      - id
+      - patientId
+      - doctorId
+      - serviceId
+      - start
+      - status
+    AppointmentCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        patientId:
+          type: string
+          minLength: 26
+          maxLength: 26
+        doctorId:
+          type: string
+          minLength: 26
+          maxLength: 26
+        serviceId:
+          type: string
+          minLength: 26
+          maxLength: 26
+        start:
+          type: string
+          format: date-time
+        notes:
+          type: string
+          minLength: 1
+          maxLength: 500
+      required:
+      - doctorId
+      - serviceId
+      - start
+      description: patientId is ignored for patients, who can only book for themselves.
+    AppointmentUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        start:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - checked_in
+          - completed
+          - cancelled
+          - no_show
+      minProperties: 1
+    WaitlistCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        date:
+          type: string
+          format: date
+        serviceId:
+          type: string
+          minLength: 26
+          maxLength: 26
+      required:
+      - date
+      - serviceId
+    WaitlistEntry:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        date:
+          type: string
+          format: date
+        serviceId:
+          type: string
+          minLength: 26
+          maxLength: 26
+      required:
+      - id
+      - date
+      - serviceId
+    PatientCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        phone:
+          type: string
+          pattern: ^\+91[6-9]\d{9}$
+        email:
+          type: string
+          format: email
+        dateOfBirth:
+          type: string
+          format: date
+      required:
+      - name
+      - phone
+      - dateOfBirth
+    Patient:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        phone:
+          type: string
+          pattern: ^\+91[6-9]\d{9}$
+        email:
+          type: string
+          format: email
+        dateOfBirth:
+          type: string
+          format: date
+        allergyAlert:
+          type: string
+          minLength: 1
+          maxLength: 200
+      required:
+      - id
+      - name
+      - phone
+      - dateOfBirth
+    NoteCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4000
+      required:
+      - text
+    Note:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        authorId:
+          type: string
+          minLength: 26
+          maxLength: 26
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - text
+      - authorId
+      - createdAt
+    ToothUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum:
+          - healthy
+          - decayed
+          - filled
+          - root_canal
+          - crown
+          - implant
+          - missing
+      required:
+      - status
+    Tooth:
+      type: object
+      additionalProperties: false
+      properties:
+        tooth:
+          type: string
+          minLength: 1
+          maxLength: 2
+        status:
+          type: string
+          enum:
+          - healthy
+          - decayed
+          - filled
+          - root_canal
+          - crown
+          - implant
+          - missing
+      required:
+      - tooth
+      - status
+    PrescriptionCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        medicines:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 200
+              dosage:
+                type: string
+                minLength: 1
+                maxLength: 200
+              days:
+                type: integer
+                minimum: 1
+            required:
+            - name
+            - dosage
+            - days
+          maxItems: 100
+          minItems: 1
+      required:
+      - medicines
+    Prescription:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        medicines:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 200
+              dosage:
+                type: string
+                minLength: 1
+                maxLength: 200
+              days:
+                type: integer
+                minimum: 1
+            required:
+            - name
+            - dosage
+            - days
+          maxItems: 100
+        doctorId:
+          type: string
+          minLength: 26
+          maxLength: 26
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - medicines
+      - doctorId
+      - createdAt
+    ClinicalRecord:
+      type: object
+      additionalProperties: false
+      properties:
+        patientId:
+          type: string
+          minLength: 26
+          maxLength: 26
+        allergies:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+          maxItems: 100
+        notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Note'
+          maxItems: 100
+        teeth:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tooth'
+          maxItems: 100
+        prescriptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Prescription'
+          maxItems: 100
+      required:
+      - patientId
+      - allergies
+      - notes
+      - teeth
+      - prescriptions
+    UploadCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        contentType:
+          type: string
+          enum:
+          - application/pdf
+          - image/jpeg
+          - image/png
+        sizeBytes:
+          type: integer
+          minimum: 1
+          maximum: 5242880
+      required:
+      - contentType
+      - sizeBytes
+    UploadLink:
+      type: object
+      additionalProperties: false
+      properties:
+        url:
+          type: string
+          format: uri
+        expiresAt:
+          type: string
+          format: date-time
+      required:
+      - url
+      - expiresAt
+    InvoiceCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        patientId:
+          type: string
+          minLength: 26
+          maxLength: 26
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              description:
+                type: string
+                minLength: 1
+                maxLength: 200
+              amountPaise:
+                type: integer
+                minimum: 0
+                description: Amount in paise
+            required:
+            - description
+            - amountPaise
+          maxItems: 100
+          minItems: 1
+      required:
+      - patientId
+      - lines
+    Invoice:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        patientId:
+          type: string
+          minLength: 26
+          maxLength: 26
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              description:
+                type: string
+                minLength: 1
+                maxLength: 200
+              amountPaise:
+                type: integer
+                minimum: 0
+                description: Amount in paise
+            required:
+            - description
+            - amountPaise
+          maxItems: 100
+        totalPaise:
+          type: integer
+          minimum: 0
+          description: Amount in paise
+        status:
+          type: string
+          enum:
+          - draft
+          - issued
+          - paid
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - patientId
+      - lines
+      - totalPaise
+      - status
+      - createdAt
+    PaymentCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        method:
+          type: string
+          enum:
+          - cash
+          - upi_demo
+          - card_demo
+      required:
+      - method
+    ExpenseCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        date:
+          type: string
+          format: date
+        category:
+          type: string
+          minLength: 1
+          maxLength: 60
+        amountPaise:
+          type: integer
+          minimum: 0
+          description: Amount in paise
+      required:
+      - date
+      - category
+      - amountPaise
+    Expense:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        date:
+          type: string
+          format: date
+        category:
+          type: string
+          minLength: 1
+          maxLength: 60
+        amountPaise:
+          type: integer
+          minimum: 0
+          description: Amount in paise
+      required:
+      - id
+      - date
+      - category
+      - amountPaise
+    FinanceReport:
+      type: object
+      additionalProperties: false
+      properties:
+        month:
+          type: string
+          pattern: ^\d{4}-(0[1-9]|1[0-2])$
+        revenuePaise:
+          type: integer
+          minimum: 0
+          description: Amount in paise
+        expensesPaise:
+          type: integer
+          minimum: 0
+          description: Amount in paise
+        profitPaise:
+          type: integer
+      required:
+      - month
+      - revenuePaise
+      - expensesPaise
+      - profitPaise
+    StockItem:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        unit:
+          type: string
+          minLength: 1
+          maxLength: 20
+        quantity:
+          type: integer
+          minimum: 0
+        reorderLevel:
+          type: integer
+          minimum: 0
+        nextExpiry:
+          type: string
+          format: date
+      required:
+      - id
+      - name
+      - unit
+      - quantity
+      - reorderLevel
+    StockMovement:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum:
+          - receive
+          - use
+          - write_off
+        quantity:
+          type: integer
+          minimum: 1
+        batch:
+          type: string
+          minLength: 1
+          maxLength: 60
+        expiry:
+          type: string
+          format: date
+      required:
+      - kind
+      - quantity
+      - batch
+    PurchaseOrder:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        supplier:
+          type: string
+          minLength: 1
+          maxLength: 200
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              itemId:
+                type: string
+                minLength: 26
+                maxLength: 26
+              quantity:
+                type: integer
+                minimum: 1
+            required:
+            - itemId
+            - quantity
+          maxItems: 100
+        status:
+          type: string
+          enum:
+          - draft
+          - approved
+          - received
+      required:
+      - id
+      - supplier
+      - lines
+      - status
+    StaffCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum:
+          - staff
+          - accountant
+          - doctor
+          - admin
+      required:
+      - name
+      - email
+      - role
+    StaffMember:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum:
+          - staff
+          - accountant
+          - doctor
+          - admin
+        active:
+          type: boolean
+      required:
+      - id
+      - name
+      - email
+      - role
+      - active
+    Shift:
+      type: object
+      additionalProperties: false
+      properties:
+        staffId:
+          type: string
+          minLength: 26
+          maxLength: 26
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+      required:
+      - staffId
+      - start
+      - end
+    LeaveCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 300
+      required:
+      - from
+      - to
+    LeaveRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        status:
+          type: string
+          enum:
+          - pending
+          - approved
+          - declined
+      required:
+      - id
+      - from
+      - to
+      - status
+    JobCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          minLength: 1
+          maxLength: 4000
+      required:
+      - title
+      - description
+    Job:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        status:
+          type: string
+          enum:
+          - open
+          - closed
+      required:
+      - id
+      - title
+      - description
+      - status
+    ApplicationCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+          pattern: ^\+91[6-9]\d{9}$
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+      - name
+      - email
+      - phone
+      - summary
+    Application:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+          pattern: ^\+91[6-9]\d{9}$
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        stage:
+          type: string
+          enum:
+          - applied
+          - shortlisted
+          - interview
+          - offer
+          - hired
+          - rejected
+      required:
+      - id
+      - name
+      - email
+      - phone
+      - summary
+      - stage
+    ApplicationUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        stage:
+          type: string
+          enum:
+          - applied
+          - shortlisted
+          - interview
+          - offer
+          - hired
+          - rejected
+      required:
+      - stage
+    AssistantMessage:
+      type: object
+      additionalProperties: false
+      properties:
+        conversationId:
+          type: string
+          minLength: 26
+          maxLength: 26
+        text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - text
+    ProposedAction:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 300
+        expiresAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - summary
+      - expiresAt
+    AssistantReply:
+      type: object
+      additionalProperties: false
+      properties:
+        conversationId:
+          type: string
+          minLength: 26
+          maxLength: 26
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        proposedAction:
+          $ref: '#/components/schemas/ProposedAction'
+      required:
+      - conversationId
+      - text
+    ActionResult:
+      type: object
+      additionalProperties: false
+      properties:
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 300
+      required:
+      - summary
+    AuditEntry:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        at:
+          type: string
+          format: date-time
+        actorId:
+          type: string
+          minLength: 26
+          maxLength: 26
+        action:
+          type: string
+          minLength: 1
+          maxLength: 60
+        target:
+          type: string
+          minLength: 1
+          maxLength: 200
+      required:
+      - id
+      - at
+      - actorId
+      - action
+      - target
