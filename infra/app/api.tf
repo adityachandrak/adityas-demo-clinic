@@ -1,0 +1,145 @@
+data "archive_file" "api" {
+  type        = "zip"
+  source_dir  = "${path.module}/../../backend/app"
+  output_path = "${path.module}/.build/api.zip"
+  excludes    = ["**/__pycache__/**", "**/.DS_Store"]
+}
+
+data "aws_iam_policy_document" "lambda_trust" {
+  statement {
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["lambda.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "api" {
+  name               = "${var.project}-api"
+  assume_role_policy = data.aws_iam_policy_document.lambda_trust.json
+}
+
+# Only what the health check needs. Phase 3 adds each action as it is used.
+data "aws_iam_policy_document" "api" {
+  statement {
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.api.arn}:*"]
+  }
+
+  statement {
+    actions   = ["dynamodb:GetItem"]
+    resources = [aws_dynamodb_table.clinic.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "api" {
+  name   = "api"
+  role   = aws_iam_role.api.id
+  policy = data.aws_iam_policy_document.api.json
+}
+
+resource "aws_cloudwatch_log_group" "api" {
+  name              = "/aws/lambda/${var.project}-api"
+  retention_in_days = 7
+}
+
+resource "aws_lambda_function" "api" {
+  function_name                  = "${var.project}-api"
+  role                           = aws_iam_role.api.arn
+  runtime                        = "python3.13"
+  architectures                  = ["arm64"]
+  handler                        = "main.handler"
+  filename                       = data.archive_file.api.output_path
+  source_code_hash               = data.archive_file.api.output_base64sha256
+  memory_size                    = 256
+  timeout                        = 10
+  reserved_concurrent_executions = var.api_reserved_concurrency
+
+  environment {
+    variables = {
+      TABLE_NAME = aws_dynamodb_table.clinic.name
+    }
+  }
+
+  depends_on = [aws_iam_role_policy.api, aws_cloudwatch_log_group.api]
+}
+
+# AWS_IAM means the URL refuses everyone except a signed CloudFront request.
+resource "aws_lambda_function_url" "api" {
+  function_name      = aws_lambda_function.api.function_name
+  authorization_type = "AWS_IAM"
+}
+
+resource "aws_lambda_permission" "cloudfront_url" {
+  statement_id           = "CloudFrontInvokeUrl"
+  action                 = "lambda:InvokeFunctionUrl"
+  function_name          = aws_lambda_function.api.function_name
+  principal              = "cloudfront.amazonaws.com"
+  source_arn             = aws_cloudfront_distribution.site.arn
+  function_url_auth_type = "AWS_IAM"
+}
+
+resource "aws_lambda_permission" "cloudfront_invoke" {
+  statement_id  = "CloudFrontInvokeFunction"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.api.function_name
+  principal     = "cloudfront.amazonaws.com"
+  source_arn    = aws_cloudfront_distribution.site.arn
+}
+
+# --- Database ---------------------------------------------------------------
+
+# Always-free DynamoDB covers 25 read and 25 write units a month, shared by the
+# table and its index. 10 + 10 of each stays inside and acts as a hard ceiling.
+resource "aws_dynamodb_table" "clinic" {
+  name           = "${var.project}-clinic"
+  billing_mode   = "PROVISIONED"
+  read_capacity  = 10
+  write_capacity = 10
+  hash_key       = "PK"
+  range_key      = "SK"
+
+  attribute {
+    name = "PK"
+    type = "S"
+  }
+
+  attribute {
+    name = "SK"
+    type = "S"
+  }
+
+  attribute {
+    name = "GSI1PK"
+    type = "S"
+  }
+
+  attribute {
+    name = "GSI1SK"
+    type = "S"
+  }
+
+  global_secondary_index {
+    name            = "GSI1"
+    projection_type = "ALL"
+    read_capacity   = 10
+    write_capacity  = 10
+
+    key_schema {
+      attribute_name = "GSI1PK"
+      key_type       = "HASH"
+    }
+
+    key_schema {
+      attribute_name = "GSI1SK"
+      key_type       = "RANGE"
+    }
+  }
+
+  ttl {
+    attribute_name = "ttl"
+    enabled        = true
+  }
+}

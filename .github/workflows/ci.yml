@@ -26,6 +26,17 @@ jobs:
       - run: terraform fmt -check -recursive infra
       - run: terraform -chdir=infra/bootstrap init -backend=false -input=false
       - run: terraform -chdir=infra/bootstrap validate
+      - run: terraform -chdir=infra/app init -backend=false -input=false
+      - run: terraform -chdir=infra/app validate
+
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s backend/tests
 
   api-contract:
     runs-on: ubuntu-latest

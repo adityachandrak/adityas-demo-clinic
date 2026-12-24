@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Aditya's Dental Clinic</title>
+<meta name="description" content="Portfolio demo of a dental clinic platform on AWS, by Aditya Kumar. Not a real clinic.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="room" aria-hidden="true"></canvas>
+<svg width="0" height="0" class="off" aria-hidden="true"><defs id="lenses"></defs></svg>
+<nav class="band" aria-label="Main"><div class="in glass lens">
+ <a class="logo" href="#home"><svg viewBox="0 0 32 36" aria-hidden="true"><path fill="#c93a26" d="M9 1c3 0 4 2 7 2s4-2 7-2c5 0 8 4 8 9 0 7-4 9-5 16-.6 4-1 9-4 9-4 0-2-11-6-11s-2 11-6 11c-3 0-3.400-5-4-9C5 19 1 17 1 10 1 5 4 1 9 1z"/></svg>Aditya's Dental Clinic</a>
+ <a class="l" href="#services">Services</a><a class="l" href="#team">Team</a><a class="l" href="#visit">Visit</a>
+ <a class="btn main" href="#book">Book a visit</a></div></nav>
+<main>
+<section id="home" class="band" data-cam="0"><div class="in full"><div class="hero glass lens">
+ <h1>Gentle care. Confident smiles.</h1>
+ <p>Check-ups, root canals, braces and same-day pain relief in Nehru Nagar, Bhilai. You see the starting price before you sit down.</p>
+ <div class="row"><a class="btn main" href="#book">Book a visit</a><a class="btn glass" href="#services">See prices</a></div></div></div></section>
+<section id="services" class="band" data-cam="1"><div class="in">
+ <div class="head glass"><h2>Treatments and starting prices</h2><p>Sample prices for this demo.</p></div>
+ <div class="chips" id="cats" role="group" aria-label="Filter treatments"></div><ul id="list"></ul></div></section>
+<section id="book" class="band" data-cam="2"><div class="in"><div class="book glass solid">
+ <form id="f"><h2>Book a visit</h2>
+  <label for="svc">Treatment<select id="svc"></select></label>
+  <fieldset><legend>Day</legend><div class="pick" id="days"></div></fieldset>
+  <fieldset><legend>Time</legend><div class="pick" id="times"></div></fieldset>
+  <label for="nm">Your name<input id="nm" autocomplete="name" maxlength="60" required></label>
+  <button class="btn main">Confirm demo booking</button></form>
+ <div class="sum" aria-live="polite"><h3 id="st">Your visit</h3><dl id="dl"></dl><p id="note">Nothing is sent or saved. This form shows how booking will work.</p></div></div></div></section>
+<section id="team" class="band" data-cam="3"><div class="in"><div class="team">
+ <div class="pic glass"><img alt="Aditya Kumar, founder" src="founder.jpg"></div>
+ <div class="stack2"><div class="glass solid"><h2>Built by its founder</h2><p>I am building this clinic platform end to end: the website, the booking system, the cloud it runs on and the AI that will answer patients.</p><p class="who">Aditya Kumar, founder and engineer</p></div>
+ <div class="glass solid"><h3>Dr. Ananya Rao, BDS, MDS</h3><p>Lead dentist. Root canals, crowns and implants. A fictional character for this demo.</p></div></div></div></div></section>
+<section id="visit" class="band" data-cam="4"><div class="in"><div class="visit glass solid">
+ <div><h2>Come and say hello</h2><p class="gap">Unit 5, First Floor, Shree Arcade, Nehru Nagar East, Bhilai, Chhattisgarh 490020</p></div>
+ <div><h3>Hours</h3><p>Monday to Saturday<br>10 am to 2 pm<br>5 pm to 9 pm</p></div>
+ <div><h3>Contact</h3><a href="tel:+917470891464">+91 74708 91464</a><br><a href="mailto:adityachandrakar268@gmail.com">adityachandrakar268@gmail.com</a></div></div></div></section>
+</main>
+<footer class="band"><div class="in glass solid">Portfolio demo by Aditya Kumar. Not a real clinic. The address, dentist and prices are fictional.</div></footer>
+<script src="app.js"></script>
+<script src="three.min.js"></script>
+<script src="room.js"></script>
+</body>
+</html>

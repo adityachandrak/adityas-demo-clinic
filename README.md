@@ -7,7 +7,7 @@ AI assistants, and automation, running serverless on AWS.
 
 ## Status
 
-Phase 1 of 10: foundations. Nothing here deploys the application yet.
+Phase 2 of 10: the website and a health-check API run on AWS. Booking on the site is still a demo.
 
 ## Stack
 
@@ -28,13 +28,15 @@ Phase 1 of 10: foundations. Nothing here deploys the application yet.
 frontend/          React app (phase 4 and 5)
 backend/           FastAPI app (phase 3)
 infra/bootstrap/   Run once by hand: state bucket, GitHub OIDC role, budget alert
+infra/app/         Website, API, database, sign-in, queues, alarms
 docs/              API contract, data model, permissions, setup
 .github/workflows/ CI and the AWS connection check
 ```
 
 ## Start here
 
-Follow [docs/SETUP.md](docs/SETUP.md).
+1. [docs/SETUP.md](docs/SETUP.md): connect GitHub and AWS.
+2. [docs/PHASE-2.md](docs/PHASE-2.md): put the site and API online.
 
 ## Design documents
 
