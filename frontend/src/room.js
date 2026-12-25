@@ -421,8 +421,9 @@ export function startRoom(fixed) {
     if (!run) run = requestAnimationFrame(tick);
   };
   const size = () => {
-    const w = innerWidth,
-      h = innerHeight;
+    // The canvas is as tall as the largest viewport, so a phone's hiding address bar leaves no gap.
+    const w = cv.clientWidth,
+      h = cv.clientHeight;
     R.setSize(w, h, false);
     cam.aspect = w / h;
     cam.fov = w < h ? 62 : 46;

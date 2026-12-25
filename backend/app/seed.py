@@ -115,7 +115,7 @@ def rows(rng: random.Random, today) -> tuple[list[dict], dict]:
                 if status == "completed":
                     invoice(patient, service, day, rng.random() < 0.8)
 
-    for back in range(15, 90, 2):
+    for back in [day for day in range(15, 90) for _ in range(2)]:
         invoice(rng.choice(patients), rng.choice(common), today - timedelta(days=back), rng.random() < 0.95)
     for month in range(3):
         day = today.replace(year=today.year - (today.month <= month), month=(today.month - month - 1) % 12 + 1, day=1)
@@ -138,6 +138,13 @@ def rows(rng: random.Random, today) -> tuple[list[dict], dict]:
             out.append({"PK": patient["PK"], "SK": f"RX#{at}#{key}", "id": key, "doctorId": doctor["id"],
                         "createdAt": at, "medicines": [{"name": "Chlorhexidine mouthwash (sample)",
                                                         "dosage": "As directed by the dentist", "days": 7}]})
+
+    for i, patient in enumerate(patients):
+        for title, sample, back in [("Sample blood test report", "blood-test.pdf", 30 + i),
+                                    ("Sample X-ray report", "xray.pdf", 21 + i)][:2 if i % 3 == 0 else 1]:
+            key, at = new(), stamp(today - timedelta(days=back))
+            out.append({"PK": patient["PK"], "SK": f"REPORT#{at}#{key}", "id": key, "title": title,
+                        "createdAt": at, "sample": sample, "canOpen": True})
 
     items = []
     for i, (name, unit, quantity, level) in enumerate(STOCK):

@@ -116,4 +116,7 @@ def move_application(jobId: s.Id, applicationId: s.Id, body: s.ApplicationUpdate
 
 @router.get("/audit", response_model=list[s.AuditEntry])
 def list_audit(date: date, user: User = allow("admin")):
-    return db.query(f"AUDIT#{date}", newest=True)
+    entries = db.query(f"AUDIT#{date}", newest=True)
+    names = {actor: (db.get(f"USER#{actor}", "LINK") or {}).get("name", "Former user")
+             for actor in {entry["actorId"] for entry in entries}}
+    return [entry | {"actorName": names[entry["actorId"]]} for entry in entries]

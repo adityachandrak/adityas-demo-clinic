@@ -186,12 +186,36 @@ class Prescription(Out):
     createdAt: datetime
 
 
+class UploadCreate(In):
+    contentType: Literal["application/pdf", "image/jpeg", "image/png"]
+    sizeBytes: Annotated[int, Field(ge=1, le=4 * 1024 * 1024)]
+
+
+class UploadLink(Out):
+    id: str
+    url: str
+    fields: dict[str, str]
+    expiresAt: datetime
+
+
+class Report(Out):
+    id: str
+    title: str
+    createdAt: datetime
+    canOpen: bool
+
+
+class ReportLink(Out):
+    url: str
+
+
 class ClinicalRecord(Out):
     patientId: str
     allergies: list[str]
     notes: list[Note]
     teeth: list[Tooth]
     prescriptions: list[Prescription]
+    reports: list[Report]
 
 
 class Line(In):
@@ -365,5 +389,6 @@ class AuditEntry(Out):
     id: str
     at: datetime
     actorId: str
+    actorName: str
     action: str
     target: str

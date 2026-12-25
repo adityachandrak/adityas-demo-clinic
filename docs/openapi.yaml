@@ -1,13 +1,13 @@
 openapi: 3.1.0
 info:
   title: Aditya's Demo Clinic API
-  version: 0.3.0
+  version: 0.5.0
   description: 'Portfolio demo. Not a real clinic; all data is fictional.
 
     `x-roles` lists who may call an operation. Ownership rules are in permissions.md.
 
 
-    Uploads arrive in phase 5 and the assistant in phase 6; until then they answer 404.'
+    The assistant arrives in phase 6; until then it answers 404.'
 servers:
 - url: /api
 security:
@@ -596,7 +596,7 @@ paths:
       tags:
       - Clinical
       operationId: createUpload
-      summary: Short-lived upload link for a report
+      summary: Form for sending one report straight to storage
       x-roles:
       - patient
       - doctor
@@ -1535,6 +1535,91 @@ paths:
           $ref: '#/components/responses/TooMany'
         '409':
           $ref: '#/components/responses/Conflict'
+  /patients/{patientId}/uploads/{uploadId}:
+    parameters:
+    - name: patientId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    - name: uploadId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    put:
+      tags:
+      - Clinical
+      operationId: finishUpload
+      summary: Check the file that arrived and list it
+      x-roles:
+      - patient
+      - doctor
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /patients/{patientId}/reports/{reportId}:
+    parameters:
+    - name: patientId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    - name: reportId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    get:
+      tags:
+      - Clinical
+      operationId: openReport
+      summary: One-minute download link for a sample report
+      x-roles:
+      - patient
+      - doctor
+      - admin
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportLink'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
 components:
   securitySchemes:
     cognito:
@@ -2083,12 +2168,18 @@ components:
           items:
             $ref: '#/components/schemas/Prescription'
           maxItems: 100
+        reports:
+          type: array
+          items:
+            $ref: '#/components/schemas/Report'
+          maxItems: 100
       required:
       - patientId
       - allergies
       - notes
       - teeth
       - prescriptions
+      - reports
     UploadCreate:
       type: object
       additionalProperties: false
@@ -2102,7 +2193,7 @@ components:
         sizeBytes:
           type: integer
           minimum: 1
-          maximum: 5242880
+          maximum: 4194304
       required:
       - contentType
       - sizeBytes
@@ -2110,14 +2201,25 @@ components:
       type: object
       additionalProperties: false
       properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
         url:
           type: string
           format: uri
+        fields:
+          type: object
+          additionalProperties:
+            type: string
+          description: Send these form fields before the file.
         expiresAt:
           type: string
           format: date-time
       required:
+      - id
       - url
+      - fields
       - expiresAt
     InvoiceCreate:
       type: object
@@ -2699,12 +2801,15 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+        actorName:
+          type: string
       required:
       - id
       - at
       - actorId
       - action
       - target
+      - actorName
     DemoSessionCreate:
       type: object
       additionalProperties: false
@@ -2789,3 +2894,33 @@ components:
           enum:
           - approved
           - declined
+    Report:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        title:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        canOpen:
+          type: boolean
+          description: False for files from visitors.
+      required:
+      - id
+      - title
+      - createdAt
+      - canOpen
+    ReportLink:
+      type: object
+      additionalProperties: false
+      properties:
+        url:
+          type: string
+          format: uri
+      required:
+      - url
