@@ -7,8 +7,8 @@ AI assistants, and automation, running serverless on AWS.
 
 ## Status
 
-Phase 4 of 10: the public website books real slots through the API, and five demo logins open with one click.
-The full dashboards follow in phase 5.
+Phase 5 of 10: the website books real slots, and five demo logins open full dashboards for the patient,
+front desk, doctor, accountant and admin. AI assistants follow in phase 6.
 
 ## Stack
 
@@ -41,6 +41,7 @@ docs/              API contract, data model, permissions, setup
 2. [docs/PHASE-2.md](docs/PHASE-2.md): put the site and API online.
 3. [docs/PHASE-3.md](docs/PHASE-3.md): the clinic backend and demo data.
 4. [docs/PHASE-4.md](docs/PHASE-4.md): the website with booking and demo logins.
+5. [docs/PHASE-5.md](docs/PHASE-5.md): dashboards and report files.
 
 ## Design documents
 

@@ -19,12 +19,13 @@ from moto import mock_aws
 ROOT = pathlib.Path(__file__).parents[2]
 sys.path.insert(0, str(ROOT / "backend/app"))
 os.environ |= {"AWS_DEFAULT_REGION": "ap-south-1", "AWS_ACCESS_KEY_ID": "test", "AWS_SECRET_ACCESS_KEY": "test",
-               "TABLE_NAME": "clinic", "DEMO_PASSWORD": "Local-test-only-1"}
+               "TABLE_NAME": "clinic", "DEMO_PASSWORD": "Local-test-only-1", "REPORTS_BUCKET": "reports"}
 
 import auth  # noqa: E402
 import db  # noqa: E402
 import main  # noqa: E402
 import public  # noqa: E402
+import reports  # noqa: E402
 import seed  # noqa: E402
 
 ROLES = auth.ROLES
@@ -45,6 +46,7 @@ def make_aws():
         "ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"])["UserPoolClient"]["ClientId"]
     for role in ROLES:
         cognito.create_group(UserPoolId=pool, GroupName=role)
+    boto3.client("s3").create_bucket(Bucket="reports", CreateBucketConfiguration={"LocationConstraint": "ap-south-1"})
     os.environ |= {"USER_POOL_ID": pool, "CLIENT_ID": client}
 
 
@@ -111,7 +113,7 @@ class Api(unittest.TestCase):
             while "{" in real:
                 real = real[:real.index("{")] + "0" * 26 + real[real.index("}") + 1:]
             for method, operation in operations.items():
-                if method == "parameters" or path.startswith("/assistant") or path.endswith("/uploads"):
+                if method == "parameters" or path.startswith("/assistant"):
                     continue
                 if "x-roles" not in operation:
                     continue
@@ -125,7 +127,7 @@ class Api(unittest.TestCase):
 
     def test_shapes_match_the_contract(self):
         contract, app = yaml.safe_load((ROOT / "docs/openapi.yaml").read_text()), main.FastAPI()
-        for module in (public, main.appointments, main.patients, main.finance, main.stock, main.people):
+        for module in (public, main.appointments, main.patients, reports, main.finance, main.stock, main.people):
             app.include_router(module.router, prefix="/api")
         live = app.openapi()
 
@@ -133,7 +135,7 @@ class Api(unittest.TestCase):
             return {(method, path.removeprefix(prefix)): {code for code in operation["responses"] if code < "300"}
                     for path, methods in document["paths"].items() for method, operation in methods.items()
                     if method != "parameters"}
-        later = {("get", "/health"), ("post", "/assistant/messages"), ("post", "/patients/{patientId}/uploads"),
+        later = {("get", "/health"), ("post", "/assistant/messages"),
                  ("post", "/assistant/actions/{actionId}/confirmation")}
         written = {k: v for k, v in operations(contract, "").items() if k not in later}
         self.assertEqual(written, operations(live, "/api"))
@@ -203,7 +205,42 @@ class Api(unittest.TestCase):
         self.assertEqual(record["notes"][0]["text"], "All well.")
         self.assertIn({"tooth": "36", "status": "filled"}, record["teeth"])
         actions = {entry["action"] for entry in self.ok(200, "admin", "GET", f"/api/audit?date={db.today()}")}
+        self.assertIn("Dr. Ananya Rao", [entry["actorName"] for entry in
+                                         self.ok(200, "admin", "GET", f"/api/audit?date={db.today()}")])
         self.assertLessEqual({"record.read", "note.add", "prescription.add", "tooth.36.filled"}, actions)
+
+    def test_reports(self):
+        patient = self.me["patient"]["patientId"]
+        listed = lambda: self.ok(200, "patient", "GET", f"/api/patients/{patient}/record")["reports"]  # noqa: E731
+        sample = listed()[0]
+        link = self.ok(200, "patient", "GET", f"/api/patients/{patient}/reports/{sample['id']}")["url"]
+        self.assertTrue(link.startswith("https://reports.s3.ap-south-1.amazonaws.com/samples/"), link)
+        self.assertIn("X-Amz-Expires=60", link)
+
+        ask = {"contentType": "application/pdf", "sizeBytes": 100}
+        start = lambda: self.ok(201, "patient", "POST", f"/api/patients/{patient}/uploads", ask)  # noqa: E731
+        form = start()
+        self.assertEqual(form["url"], "https://reports.s3.ap-south-1.amazonaws.com/")
+        policy = json.loads(base64.b64decode(form["fields"]["policy"]))["conditions"]
+        self.assertIn(["content-length-range", 1, 100], policy)
+        self.assertIn({"key": f"visitor/{form['id']}"}, policy)
+        path = f"/api/patients/{patient}/uploads/{form['id']}"
+        self.ok(409, "patient", "PUT", path)
+        store = boto3.client("s3")
+        store.put_object(Bucket="reports", Key=f"visitor/{form['id']}", Body=b"<script>alert(1)</script>")
+        self.ok(400, "patient", "PUT", path)
+        store.put_object(Bucket="reports", Key=f"visitor/{form['id']}", Body=b"%PDF-1.7 test")
+        self.assertFalse(self.ok(200, "patient", "PUT", path)["canOpen"])
+        self.assertIn(form["id"], [r["id"] for r in listed()])
+        self.ok(403, "patient", "GET", f"/api/patients/{patient}/reports/{form['id']}")
+        self.ok(404, "patient", "PUT", path)
+
+        for bad in ({**ask, "sizeBytes": 5_000_000}, {**ask, "contentType": "text/html"}):
+            self.ok(400, "patient", "POST", f"/api/patients/{patient}/uploads", bad)
+        other = next(p["id"] for p in self.ok(200, "staff", "GET", "/api/patients") if p["id"] != patient)
+        self.ok(404, "patient", "POST", f"/api/patients/{other}/uploads", ask)
+        with mock.patch.object(reports, "MAX_PER_DAY", 1):
+            self.ok(429, "patient", "POST", f"/api/patients/{patient}/uploads", ask)
 
     def test_money(self):
         month = f"{db.today():%Y-%m}"

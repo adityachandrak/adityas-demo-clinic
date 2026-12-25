@@ -28,6 +28,9 @@ Keys: `PK`, `SK`. One index, `GSI1` (`GSI1PK`, `GSI1SK`). Expiry attribute: `ttl
 | Job | `JOB#<id>` | `META` | `JOBS` | `<status>#<id>` |
 | Application | `JOB#<id>` | `APP#<id>` | | |
 | Contact message | `CONTACT#<date>` | `<id>` | | |
+| Report | `PATIENT#<id>` | `REPORT#<time>#<id>` | | |
+| Upload in progress | `PATIENT#<id>` | `UPLOAD#<id>` | | |
+| Uploads today | `COUNT#<date>` | `UPLOADS` | | |
 | Login link | `USER#<Cognito id>` | `LINK` | | |
 | Audit entry | `AUDIT#<date>` | `<time>#<id>` | | |
 

@@ -38,3 +38,36 @@ export const dayLabel = (day: string) => {
 };
 
 export const message = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong.");
+
+export const shortDate = (iso: string) =>
+  new Date(iso.length === 10 ? `${iso}T12:00:00+05:30` : iso).toLocaleDateString("en-IN", {
+    timeZone: ZONE,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
+/** YYYY-MM-DD, a number of days from today. */
+export const dayFrom = (days: number) => clinicDate(new Date(Date.now() + days * 86_400_000));
+
+/** This month and the ones before it as YYYY-MM, oldest first. */
+export function lastMonths(count: number): string[] {
+  const [year, month] = clinicDate().split("-").map(Number) as [number, number];
+  return Array.from({ length: count }, (_, i) => {
+    const index = year * 12 + month - count + i;
+    return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
+  });
+}
+
+export const monthName = (month: string) =>
+  new Date(`${month}-15T12:00:00+05:30`).toLocaleDateString("en-IN", {
+    timeZone: ZONE,
+    month: "short",
+    year: "numeric",
+  });
+
+/** "tooth.36.root_canal" becomes "Tooth 36 root canal". */
+export const words = (code: string) => {
+  const text = code.replace(/[._]/g, " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};

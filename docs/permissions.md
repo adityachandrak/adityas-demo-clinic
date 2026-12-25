@@ -10,6 +10,7 @@ hiding a button in the UI is never the control. Anything not listed is denied.
 | Patient contact details | Own: read, write | All: read, write | Name only, on invoices | All: read | All: read, write |
 | Clinical record, dental chart | Own: read | Allergy alert only | None | All: read, write | Read |
 | Prescriptions | Own: read | None | None | All: read, write | Read |
+| Report files | Own: add, open samples | None | None | All: add, open samples | Open samples |
 | Invoices | Own: read | Create draft, mark paid | All: read, write | Read | All: read, write |
 | Expenses, payroll, reports | None | None | Read, write | None | Read, write |
 | Medicine and stock | None | Read, write | Read | Read | Read, write |
@@ -29,3 +30,5 @@ hiding a button in the UI is never the control. Anything not listed is denied.
 - Because anyone can open the demo Admin, a job applicant's email and phone are masked before saving, and
   no API returns contact-form messages. They are deleted at the nightly reset.
 - The browser gets Cognito's ID token only. It cannot change the shared demo account's password.
+- Nobody can open a file that a visitor uploaded. The API checks its first bytes, never stores its name,
+  accepts at most 60 files a day of up to 4 MB, and storage deletes it within two days.

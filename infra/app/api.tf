@@ -22,7 +22,7 @@ resource "aws_iam_role" "api" {
   assume_role_policy = data.aws_iam_policy_document.lambda_trust.json
 }
 
-# Named actions on one table and one user pool, nothing wider.
+# Named actions on one table, one user pool and one private bucket, nothing wider.
 data "aws_iam_policy_document" "api" {
   statement {
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
@@ -35,6 +35,17 @@ data "aws_iam_policy_document" "api" {
       "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem",
     ]
     resources = [aws_dynamodb_table.clinic.arn, "${aws_dynamodb_table.clinic.arn}/index/GSI1"]
+  }
+
+  # Uploads are signed with this role, so it may write visitor files and read both kinds.
+  statement {
+    actions   = ["s3:PutObject", "s3:GetObject"]
+    resources = ["${aws_s3_bucket.reports.arn}/visitor/*"]
+  }
+
+  statement {
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.reports.arn}/samples/*"]
   }
 
   statement {
@@ -68,10 +79,11 @@ resource "aws_lambda_function" "api" {
 
   environment {
     variables = {
-      TABLE_NAME    = aws_dynamodb_table.clinic.name
-      USER_POOL_ID  = aws_cognito_user_pool.clinic.id
-      CLIENT_ID     = aws_cognito_user_pool_client.web.id
-      DEMO_PASSWORD = local.demo_password
+      TABLE_NAME     = aws_dynamodb_table.clinic.name
+      REPORTS_BUCKET = aws_s3_bucket.reports.id
+      USER_POOL_ID   = aws_cognito_user_pool.clinic.id
+      CLIENT_ID      = aws_cognito_user_pool_client.web.id
+      DEMO_PASSWORD  = local.demo_password
     }
   }
 

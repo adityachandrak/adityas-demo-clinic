@@ -63,6 +63,26 @@ call GET "/patients/$other/record" "$doctor"; expect 200 "doctor opens a clinica
 call GET /stock "$staff"; expect 200 "stock items: $(read_json 'len(d)')"
 call GET "/reports/finance?month=$(TZ=Asia/Kolkata date +%Y-%m)" "$admin"; expect 200 "finance report"
 
+echo "Reports"
+mine="$(call GET /me "$patient"; read_json 'd["patientId"]')"
+call GET "/patients/$mine/record" "$patient"; expect 200 "patient opens their own record"
+report="$(read_json '[r for r in d["reports"] if r["canOpen"]][0]["id"]')"
+call GET "/patients/$mine/reports/$report" "$patient"; expect 200 "link for a sample report"
+status="$(curl -s -o "$BODY" -w '%{http_code}' --max-time 30 "$(read_json 'd["url"]')")"
+[ "$(head -c 5 "$BODY")" = "%PDF-" ] || status="$status, not a PDF"
+expect 200 "sample report downloads"
+sample="$(printf '%%PDF-1.4\nTest file from check-api.sh')"
+call POST "/patients/$mine/uploads" "$patient" "{\"contentType\":\"application/pdf\",\"sizeBytes\":${#sample}}"
+expect 201 "form for an upload"
+upload="$(read_json 'd["id"]')"
+target="$(read_json 'd["url"]')"
+form=()
+while IFS= read -r field; do form+=(--form-string "$field"); done < <(read_json '"\n".join(k + "=" + v for k, v in d["fields"].items())')
+status="$(curl -s -o "$BODY" -w '%{http_code}' --max-time 30 "${form[@]}" --form-string "file=$sample" "$target")"
+expect 204 "storage accepts the file"
+call PUT "/patients/$mine/uploads/$upload" "$patient"; expect 200 "the file is checked and listed"
+call GET "/patients/$mine/reports/$upload" "$patient"; expect 403 "a visitor's file cannot be opened"
+
 echo "Booking"
 visit=""
 for days in 1 2 3 4 5 6 7; do

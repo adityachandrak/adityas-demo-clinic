@@ -285,7 +285,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Short-lived upload link for a report */
+        /** Form for sending one report straight to storage */
         post: operations["createUpload"];
         delete?: never;
         options?: never;
@@ -656,6 +656,46 @@ export interface paths {
         patch: operations["decideLeave"];
         trace?: never;
     };
+    "/patients/{patientId}/uploads/{uploadId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                patientId: string;
+                uploadId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Check the file that arrived and list it */
+        put: operations["finishUpload"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/patients/{patientId}/reports/{reportId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                patientId: string;
+                reportId: string;
+            };
+            cookie?: never;
+        };
+        /** One-minute download link for a sample report */
+        get: operations["openReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -802,6 +842,7 @@ export interface components {
             notes: components["schemas"]["Note"][];
             teeth: components["schemas"]["Tooth"][];
             prescriptions: components["schemas"]["Prescription"][];
+            reports: components["schemas"]["Report"][];
         };
         UploadCreate: {
             /** @enum {string} */
@@ -809,8 +850,13 @@ export interface components {
             sizeBytes: number;
         };
         UploadLink: {
+            id: string;
             /** Format: uri */
             url: string;
+            /** @description Send these form fields before the file. */
+            fields: {
+                [key: string]: string;
+            };
             /** Format: date-time */
             expiresAt: string;
         };
@@ -992,6 +1038,7 @@ export interface components {
             actorId: string;
             action: string;
             target: string;
+            actorName: string;
         };
         DemoSessionCreate: {
             /** @enum {string} */
@@ -1020,6 +1067,18 @@ export interface components {
         LeaveDecision: {
             /** @enum {string} */
             status: "approved" | "declined";
+        };
+        Report: {
+            id: string;
+            title: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description False for files from visitors. */
+            canOpen: boolean;
+        };
+        ReportLink: {
+            /** Format: uri */
+            url: string;
         };
     };
     responses: {
@@ -2343,6 +2402,63 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["TooMany"];
+        };
+    };
+    finishUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                patientId: string;
+                uploadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooMany"];
+        };
+    };
+    openReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                patientId: string;
+                reportId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportLink"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             429: components["responses"]["TooMany"];
         };
     };

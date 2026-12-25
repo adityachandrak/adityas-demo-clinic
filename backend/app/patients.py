@@ -49,7 +49,7 @@ def get_record(patientId: s.Id, user: User = allow("patient", "doctor", "admin")
         db.write(db.audit(user.id, "record.read", patientId))
     return {"patientId": patientId, "allergies": profile.get("allergies", []),
             "notes": db.query(pk, "NOTE#", newest=True), "teeth": db.query(pk, "TOOTH#"),
-            "prescriptions": db.query(pk, "RX#", newest=True)}
+            "prescriptions": db.query(pk, "RX#", newest=True), "reports": db.query(pk, "REPORT#", newest=True)}
 
 
 @router.post("/{patientId}/notes", response_model=s.Note, status_code=201)
@@ -57,7 +57,7 @@ def add_note(patientId: s.Id, body: s.NoteCreate, user: User = allow("doctor")):
     find(patientId, user)
     key, at = db.new_id(), db.iso(db.now())
     item = {"PK": f"PATIENT#{patientId}", "SK": f"NOTE#{at}#{key}", "id": key, "text": body.text,
-            "authorId": user.id, "createdAt": at}
+            "authorId": user.staff_id or user.id, "createdAt": at}
     db.write(db.put(item), db.audit(user.id, "note.add", patientId))
     return item
 

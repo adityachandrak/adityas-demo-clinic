@@ -12,6 +12,7 @@ npm run types   # after a change to docs/openapi.yaml
 ```
 
 - `src/api.ts` is the only place that talks to the API. Its types come from the API contract.
+- `src/dash/` holds the dashboards; `src/app.tsx` decides which tabs a role sees. The API enforces the real limits.
 - `src/room.js` draws the 3D clinic. It loads after the text, and the page works without it.
 - Liquid glass bends the background in Chromium; other browsers get a frosted fallback.
 - `prefers-reduced-motion` turns the scroll animation off.

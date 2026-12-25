@@ -8,6 +8,21 @@ export type Appointment = Schemas["Appointment"];
 export type Me = Schemas["Me"];
 export type Job = Schemas["Job"];
 export type FinanceReport = Schemas["FinanceReport"];
+export type Patient = Schemas["Patient"];
+export type ClinicalRecord = Schemas["ClinicalRecord"];
+export type Prescription = Schemas["Prescription"];
+export type ToothStatus = Schemas["Tooth"]["status"];
+export type Report = Schemas["Report"];
+export type UploadLink = Schemas["UploadLink"];
+export type Invoice = Schemas["Invoice"];
+export type Expense = Schemas["Expense"];
+export type StockItem = Schemas["StockItem"];
+export type PurchaseOrder = Schemas["PurchaseOrder"];
+export type StaffMember = Schemas["StaffMember"];
+export type Shift = Schemas["Shift"];
+export type LeaveRequest = Schemas["LeaveRequest"];
+export type Application = Schemas["Application"];
+export type AuditEntry = Schemas["AuditEntry"];
 export type Role = Me["roles"][number];
 
 export class ApiError extends Error {

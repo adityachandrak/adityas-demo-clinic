@@ -14,6 +14,7 @@ import finance
 import patients
 import people
 import public
+import reports
 import stock
 from schemas import Health
 
@@ -67,7 +68,7 @@ def health():
     return {"status": "healthy", "database": "ok"}
 
 
-for module in (public, appointments, patients, finance, stock, people):
+for module in (public, appointments, patients, reports, finance, stock, people):
     app.include_router(module.router, prefix="/api")
 
 handler = Mangum(app, lifespan="off")
