@@ -43,7 +43,8 @@ Call:  browser <-> Gemini Live, with a one-time pass from Lambda; tool requests 
 - **Little is sent to Google.** Phone numbers, emails and dates of birth are left out. The notice asks visitors to share
   nothing personal, because Google may read and reuse what its free service receives.
 - **Region.** Google's terms allow only the paid service for users in the EEA, the UK and Switzerland, so
-  the assistant refuses there. `regions.bin` holds the address ranges; `scripts/build-region-table.py` rebuilds it.
+  the assistant refuses there. A CloudFront function passes on the address CloudFront saw, because a visitor can forge
+  `X-Forwarded-For`. `regions.bin` holds the address ranges; `scripts/build-region-table.py` rebuilds it.
 - **Limits.** 150 messages and 20 calls a day for the whole demo, 30 messages a conversation, four minutes a call. When
   Google's own free limit is reached first, a second model is tried, then a polite message appears.
 - The assistant gives no diagnosis and no medicine advice.

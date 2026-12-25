@@ -54,8 +54,8 @@ def call(method, path, body=None, token="", source="203.0.113.1", **headers):
     path, _, query = path.partition("?")
     raw = "" if body is None else base64.b64encode(json.dumps(body).encode()).decode()
     event = {"version": "2.0", "rawPath": path, "rawQueryString": query, "isBase64Encoded": True, "body": raw,
-             "headers": {"content-type": "application/json", "x-clinic-token": token, **headers},
-             "requestContext": {"http": {"method": method, "path": path, "sourceIp": source}}}
+             "headers": {"content-type": "application/json", "x-clinic-token": token, "x-viewer-address": source, **headers},
+             "requestContext": {"http": {"method": method, "path": path, "sourceIp": "203.0.113.1"}}}
     result = main.handler(event, None)
     return result["statusCode"], json.loads(result["body"]) if result.get("body", "null") else None
 

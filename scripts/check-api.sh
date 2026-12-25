@@ -104,7 +104,8 @@ call GET /assistant "$patient"
 [ "$(read_json 'd["available"]')" = True ] || status="$status, switched off"
 expect 200 "assistant is on"
 # The region check must see the visitor's real address, even when the visitor sends a false one.
-seen="$(curl -4 -s --max-time 30 -H "x-clinic-token: $patient" -H 'x-forwarded-for: 203.0.113.9' "$SITE/api/assistant" |
+seen="$(curl -4 -s --max-time 30 -H "x-clinic-token: $patient" -H 'x-forwarded-for: 203.0.113.9' \
+  -H 'x-viewer-address: 203.0.113.9' "$SITE/api/assistant" |
   python3 -c 'import json,sys; print(json.load(sys.stdin)["address"])' 2>/dev/null)"
 real="$(curl -4 -s --max-time 30 https://checkip.amazonaws.com)"
 status=200

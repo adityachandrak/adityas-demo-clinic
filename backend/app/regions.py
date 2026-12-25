@@ -27,14 +27,11 @@ def tables() -> tuple[array, array]:
 
 
 def viewer(request: Request) -> str:
-    """CloudFront adds the visitor's real address last. Everything before it is only the visitor's claim."""
-    hops = request.headers.get("x-forwarded-for", "").split(",")
-    return hops[-1].strip() or (request.client.host if request.client else "")
+    """The address CloudFront itself saw. infra/app/viewer.js overwrites whatever a visitor sends here.
 
-
-def needs_paid_service(request: Request) -> bool:
-    """Looks at both addresses we did not get from the visitor: CloudFront's and the connection's own."""
-    return paid_only(viewer(request)) or paid_only(request.client.host if request.client else "")
+    X-Forwarded-For is not used: on the way through AWS it arrives as the visitor wrote it.
+    """
+    return request.headers.get("x-viewer-address", "")
 
 
 def paid_only(address: str) -> bool:

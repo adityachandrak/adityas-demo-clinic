@@ -226,18 +226,13 @@ class Assistant(t.Clinic):
 
     def test_region_and_switch(self):
         path, token = "/api/assistant", self.tokens["patient"]
-        for forwarded, open_ in ((INDIA, True), (UK, False), (GERMANY6, False), (f"{INDIA}, {UK}", False),
-                                 (f"{UK}, {INDIA}", True), ("nonsense", False), (f"{INDIA},", True)):
-            answer = call("GET", path, token=token, **{"x-forwarded-for": forwarded})[1]
-            self.assertEqual(answer["available"], open_, forwarded)
-            with mock.patch.object(gemini, "post", Google({"name": "auth_tokens/x"})):
-                status = call("POST", f"{path}/calls", token=token, **{"x-forwarded-for": forwarded})[0]
-            self.assertEqual(status == 403, not open_, forwarded)
-        # As on AWS: the connection carries the visitor's own address, and CloudFront adds it to what they claim.
-        for real, open_ in ((INDIA, True), (UK, False), (GERMANY6, False)):
-            for claimed in ("", "8.8.8.8, ", f"{INDIA}, ", f"{INDIA}, {real}, "):
-                answer = call("GET", path, token=token, source=real, **{"x-forwarded-for": claimed + real})[1]
+        for real, open_ in ((INDIA, True), (UK, False), (GERMANY6, False), ("", False), ("nonsense", False)):
+            for claimed in ("", INDIA, UK, f"{INDIA}, {UK}"):
+                answer = call("GET", path, token=token, source=real, **{"x-forwarded-for": claimed})[1]
                 self.assertEqual((answer["available"], answer["address"]), (open_, real), claimed)
+            with mock.patch.object(gemini, "post", Google({"name": "auth_tokens/x"})):
+                status = call("POST", f"{path}/calls", token=token, source=real)[0]
+            self.assertEqual(status == 403, not open_, real)
         self.assertEqual(answer["reason"], "region")
         for start, inside in (("85.214.132.117", True), ("::ffff:81.2.69.142", True), ("8.8.8.8", False), ("", True),
                               ("2405:201::1", False), ("255.255.255.255", False), ("0.0.0.0", False)):
