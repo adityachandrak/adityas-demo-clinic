@@ -57,7 +57,7 @@ def instructions(user: User, style: str) -> str:
 
 
 def problem(request: Request) -> tuple[str, int, str] | None:
-    if regions.paid_only(regions.viewer(request)):
+    if regions.needs_paid_service(request):
         return "region", 403, "The free AI service this demo uses is not offered in your region. The rest works."
     if not gemini.key():
         return "off", 503, "The assistant is switched off right now. The rest of the demo works."

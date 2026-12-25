@@ -27,12 +27,14 @@ def tables() -> tuple[array, array]:
 
 
 def viewer(request: Request) -> str:
-    """CloudFront adds the visitor's real address last, after anything the visitor claims."""
-    near = request.client.host if request.client else ""
-    hops = [hop.strip() for hop in request.headers.get("x-forwarded-for", "").split(",") if hop.strip()]
-    while hops and hops[-1] == near:
-        hops.pop()
-    return hops[-1] if hops else near
+    """CloudFront adds the visitor's real address last. Everything before it is only the visitor's claim."""
+    hops = request.headers.get("x-forwarded-for", "").split(",")
+    return hops[-1].strip() or (request.client.host if request.client else "")
+
+
+def needs_paid_service(request: Request) -> bool:
+    """Looks at both addresses we did not get from the visitor: CloudFront's and the connection's own."""
+    return paid_only(viewer(request)) or paid_only(request.client.host if request.client else "")
 
 
 def paid_only(address: str) -> bool:
