@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aditya's Demo Clinic API
-  version: 0.6.0
+  version: 0.7.0
   description: 'Portfolio demo. Not a real clinic; all data is fictional.
 
     `x-roles` lists who may call an operation. Ownership rules are in permissions.md.'
@@ -1489,6 +1489,76 @@ paths:
           $ref: '#/components/responses/Conflict'
         '429':
           $ref: '#/components/responses/TooMany'
+  /messages:
+    get:
+      tags:
+      - Automation
+      operationId: listMessages
+      summary: Confirmations and reminders for the signed-in patient
+      x-roles:
+      - patient
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Message'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /automations:
+    get:
+      tags:
+      - Automation
+      operationId: listAutomations
+      summary: What automation did today and yesterday
+      x-roles:
+      - staff
+      - admin
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AutomationRun'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /automations/morning:
+    post:
+      tags:
+      - Automation
+      operationId: runMorning
+      summary: Run the morning work now, without the email
+      x-roles:
+      - admin
+      responses:
+        '202':
+          description: Started
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooMany'
   /audit:
     get:
       tags:
@@ -2877,6 +2947,46 @@ components:
           maxLength: 300
       required:
       - summary
+    Message:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        at:
+          type: string
+          format: date-time
+        title:
+          type: string
+        text:
+          type: string
+      required:
+      - id
+      - at
+      - title
+      - text
+    AutomationRun:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        at:
+          type: string
+          format: date-time
+        rule:
+          type: string
+        text:
+          type: string
+      required:
+      - id
+      - at
+      - rule
+      - text
     AssistantStatus:
       type: object
       additionalProperties: false

@@ -394,6 +394,20 @@ class AuditEntry(Out):
     target: str
 
 
+class Message(Out):
+    id: str
+    at: datetime
+    title: str
+    text: str
+
+
+class AutomationRun(Out):
+    id: str
+    at: datetime
+    rule: str
+    text: str
+
+
 class AssistantStatus(Out):
     available: bool
     reason: Literal["region", "off"] | None = None

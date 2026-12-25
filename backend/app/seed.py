@@ -146,6 +146,12 @@ def rows(rng: random.Random, today) -> tuple[list[dict], dict]:
             out.append({"PK": patient["PK"], "SK": f"REPORT#{at}#{key}", "id": key, "title": title,
                         "createdAt": at, "sample": sample, "canOpen": True})
 
+    demo, at = patients[0], stamp(today - timedelta(days=1), 9)
+    for title, text in [("Welcome to the clinic", "Confirmations, reminders and receipts arrive here by themselves."),
+                        ("Your report is ready", "Sample blood test report. Open it under My record.")]:
+        key = new()
+        out.append({"PK": demo["PK"], "SK": f"MSG#{at}#{key}", "id": key, "at": at, "title": title, "text": text})
+
     items = []
     for i, (name, unit, quantity, level) in enumerate(STOCK):
         key, first = new(), quantity // 3

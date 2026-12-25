@@ -118,5 +118,5 @@ def move_application(jobId: s.Id, applicationId: s.Id, body: s.ApplicationUpdate
 def list_audit(date: date, user: User = allow("admin")):
     entries = db.query(f"AUDIT#{date}", newest=True)
     names = {actor: (db.get(f"USER#{actor}", "LINK") or {}).get("name", "Former user")
-             for actor in {entry["actorId"] for entry in entries}}
+             for actor in {entry["actorId"] for entry in entries}} | {"automation": "Automation"}
     return [entry | {"actorName": names[entry["actorId"]]} for entry in entries]

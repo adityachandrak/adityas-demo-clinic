@@ -18,6 +18,8 @@ hiding a button in the UI is never the control. Anything not listed is denied.
 | Staff, shifts, leave | None | Own: read, request leave | Own: read, request leave | Own: read, request leave | All: read, write |
 | Hiring | None | None | None | None | Read, write |
 | AI assistant | Chat, voice call | Chat | None | Chat | Chat |
+| Messages from automation | Own: read | None | None | None | None |
+| Automation log | None | Read | None | None | Read, run the morning work |
 | Audit log | None | None | None | None | Read |
 
 ## Rules
@@ -27,6 +29,8 @@ hiding a button in the UI is never the control. Anything not listed is denied.
 - Reading a clinical record writes an audit entry, not only changing it.
 - The AI assistant runs the same API functions as the signed-in user, with that user's role and ownership checks,
   so it can never exceed that user. It changes nothing itself: a person confirms each change with a button.
+- Automation runs under its own AWS role. It can write to the clinic's table and email one fixed address,
+  the owner's. It never sends anything to an address that a visitor typed.
 - Phone numbers, emails and dates of birth are never sent to the AI.
 - Public demo logins see fictional data only, cannot manage users, and are reset nightly.
 - The real Admin account requires MFA and is separate from the demo Admin.

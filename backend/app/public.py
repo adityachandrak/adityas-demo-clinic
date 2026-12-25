@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 import db
 import schemas as s
+from events import announce
 from schedule import DAYS_AHEAD, lock_keys, openings
 
 router = APIRouter()
@@ -69,6 +70,7 @@ def apply(jobId: s.Id, body: s.ApplicationCreate):
     key = db.new_id()
     db.write(db.put({"PK": f"JOB#{jobId}", "SK": f"APP#{key}", "id": key, **body.model_dump(), **masked,
                      "stage": "applied", "ttl": db.ttl(30)}))
+    announce("job.applied", jobId=jobId)
 
 
 @router.post("/demo-session", response_model=s.DemoSession, status_code=201)

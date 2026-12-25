@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException
 import db
 import schemas as s
 from auth import User, allow
+from events import announce
 from public import service
 from schedule import DAYS_AHEAD, lock_keys, openings
 
@@ -68,6 +69,7 @@ def book_appointment(body: s.AppointmentCreate, user: User = allow("patient", "s
     db.write(*locks(body.doctorId, body.start, minutes, key).values(), db.put(item),
              db.put({"PK": day_pk, "SK": day_sk, "appointmentId": key}),
              db.audit(user.id, "appointment.book", key))
+    announce("appointment.booked", appointmentId=key)
     return item
 
 
@@ -92,6 +94,7 @@ def update_appointment(appointmentId: s.Id, body: s.AppointmentUpdate,
         freed = [db.delete(*key) for key in old] if body.status == "cancelled" else []
         db.write(db.update(item["PK"], when=same, status=body.status), *freed,
                  db.audit(user.id, f"appointment.{body.status}", appointmentId))
+        announce(f"appointment.{body.status}", appointmentId=appointmentId)
         return item | {"status": body.status}
 
     if item["status"] != "booked":
@@ -107,6 +110,7 @@ def update_appointment(appointmentId: s.Id, body: s.AppointmentUpdate,
              db.delete(*day_key(start, appointmentId)),
              db.put({"PK": day_pk, "SK": day_sk, "appointmentId": appointmentId}),
              db.audit(user.id, "appointment.move", appointmentId))
+    announce("appointment.moved", appointmentId=appointmentId)
     return item | {"start": moved}
 
 

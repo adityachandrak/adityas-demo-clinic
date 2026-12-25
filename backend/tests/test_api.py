@@ -132,7 +132,7 @@ class Api(Clinic):
     def test_shapes_match_the_contract(self):
         contract, app = yaml.safe_load((ROOT / "docs/openapi.yaml").read_text()), main.FastAPI()
         for module in (public, main.appointments, main.patients, reports, main.finance, main.stock, main.people,
-                       main.assistant):
+                       main.assistant, main.automation):
             app.include_router(module.router, prefix="/api")
         live = app.openapi()
 

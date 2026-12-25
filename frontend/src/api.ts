@@ -27,6 +27,8 @@ export type AssistantStatus = Schemas["AssistantStatus"];
 export type AssistantReply = Schemas["AssistantReply"];
 export type ProposedAction = Schemas["ProposedAction"];
 export type Call = Schemas["Call"];
+export type Message = Schemas["Message"];
+export type AutomationRun = Schemas["AutomationRun"];
 export type Role = Me["roles"][number];
 
 export class ApiError extends Error {

@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { api, ApiError, type Me, type Role, session, type Session, signIn, signOut } from "./api";
 import { Assistant } from "./dash/assistant";
+import { Automation, Messages } from "./dash/automation";
 import { Bills, Expenses, Overview } from "./dash/money";
 import { Patients } from "./dash/patients";
 import { MyRecord } from "./dash/record";
@@ -29,6 +30,7 @@ function tabs(role: Role, patient: string, openPatient: (id: string) => void): T
   const work: Tab = ["work", "My shifts", () => <MyWork />];
   const overview: Tab = ["overview", "Overview", () => <Overview />];
   const expenses: Tab = ["expenses", "Expenses", () => <Expenses />];
+  const automation: Tab = ["automation", "Automation", () => <Automation />];
   const assistant: Tab = ["assistant", "AI assistant", () => <Assistant />];
   switch (role) {
     case "patient":
@@ -36,10 +38,11 @@ function tabs(role: Role, patient: string, openPatient: (id: string) => void): T
         ["visits", "Visits", () => <MyVisits />],
         ["record", "My record", () => <MyRecord />],
         bills,
+        ["messages", "Messages", () => <Messages />],
         assistant,
       ];
     case "staff":
-      return [day, patients, bills, stock, work, assistant];
+      return [day, patients, bills, stock, work, automation, assistant];
     case "doctor":
       return [day, patients, stock, work, assistant];
     case "accountant":
@@ -55,6 +58,7 @@ function tabs(role: Role, patient: string, openPatient: (id: string) => void): T
         ["team", "Team", () => <Team />],
         ["hiring", "Hiring", () => <Hiring />],
         ["audit", "Audit log", () => <Audit />],
+        automation,
         assistant,
       ];
   }

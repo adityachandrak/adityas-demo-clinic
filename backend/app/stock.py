@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException
 import db
 import schemas as s
 from auth import User, allow
+from events import announce
 
 router = APIRouter()
 
@@ -62,6 +63,8 @@ def move_stock(itemId: s.Id, body: s.StockMovement, user: User = allow("staff", 
              *[db.put({"PK": pk, "SK": f"BATCH#{name}", "batch": name, **b}) if b["quantity"]
                else db.delete(pk, f"BATCH#{name}") for name, b in changed.items()],
              db.audit(user.id, f"stock.{body.kind}.{body.quantity}", itemId))
+    if total <= item["reorderLevel"] < item["quantity"]:
+        announce("stock.low", itemId=itemId)
     return {**item, "quantity": total, "nextExpiry": expiry}
 
 
@@ -70,14 +73,20 @@ def list_purchase_orders(user: User = allow("staff", "accountant", "admin")):
     return db.query("POS", index=True, newest=True)
 
 
+def new_order(supplier: str, lines: list[dict], actor: str) -> tuple[dict, list[dict]]:
+    """A draft order, and the actions that save it."""
+    key = db.new_id()
+    item = {"PK": f"PO#{key}", "SK": "META", "GSI1PK": "POS", "GSI1SK": key, "id": key, "status": "draft",
+            "supplier": supplier, "lines": lines}
+    return item, [db.put(item), db.audit(actor, "order.draft", key)]
+
+
 @router.post("/purchase-orders", response_model=s.PurchaseOrder, status_code=201)
 def create_purchase_order(body: s.PurchaseOrderCreate, user: User = allow("staff", "admin")):
     if len(db.get_many([f"STOCK#{line.itemId}" for line in body.lines])) != len(body.lines):
         raise HTTPException(404, "One of the items does not exist.")
-    key = db.new_id()
-    item = {"PK": f"PO#{key}", "SK": "META", "GSI1PK": "POS", "GSI1SK": key, "id": key, "status": "draft",
-            **body.model_dump()}
-    db.write(db.put(item), db.audit(user.id, "order.draft", key))
+    item, actions = new_order(body.supplier, [line.model_dump() for line in body.lines], user.id)
+    db.write(*actions)
     return item
 
 

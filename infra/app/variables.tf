@@ -23,3 +23,9 @@ variable "api_reserved_concurrency" {
   type        = number
   default     = -1
 }
+
+variable "daily_email" {
+  description = "Send the morning summary to alert_email. Set false in terraform.tfvars to stop it."
+  type        = bool
+  default     = true
+}

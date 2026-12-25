@@ -10,6 +10,7 @@ from starlette.exceptions import HTTPException
 
 import appointments
 import assistant
+import automation
 import db
 import finance
 import patients
@@ -69,7 +70,7 @@ def health():
     return {"status": "healthy", "database": "ok"}
 
 
-for module in (public, appointments, patients, reports, finance, stock, people, assistant):
+for module in (public, appointments, patients, reports, finance, stock, people, assistant, automation):
     app.include_router(module.router, prefix="/api")
 
 handler = Mangum(app, lifespan="off")

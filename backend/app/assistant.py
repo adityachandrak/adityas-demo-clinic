@@ -26,7 +26,8 @@ MAX_STEPS = 5
 SECONDS = 24  # CloudFront gives up after 30.
 
 JOB = {
-    "patient": "You help one patient: questions about the clinic, and booking, moving or cancelling their visits.",
+    "patient": "You help one patient: questions about the clinic, and booking, moving or cancelling their visits. "
+               "To speak instead of typing, they press Start a call at the top of the AI assistant tab.",
     "staff": "You help the front desk: the day's visits, patients, unpaid bills, stock and draft orders.",
     "doctor": "You help a dentist: the day's visits, and short factual summaries of what a record says.",
     "admin": "You help the clinic's manager: visits, bills, stock, draft orders and monthly numbers."}
