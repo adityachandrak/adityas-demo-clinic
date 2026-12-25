@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Query
 import db
 import schemas as s
 from auth import User, allow
+from events import announce
 from public import MonthQuery
 
 router = APIRouter()
@@ -24,18 +25,25 @@ def list_invoices(month: str | None = MonthQuery,
     return [i for i in found if not month or i["GSI1PK"] == f"INVOICES#{month}"]
 
 
+def new_invoice(patient: dict, lines: list[dict], actor: str) -> tuple[dict, list[dict]]:
+    """A draft bill, and the actions that save it."""
+    key, at, day = db.new_id(), db.iso(db.now()), db.today()
+    item = {"PK": f"INVOICE#{key}", "SK": "META", "GSI1PK": f"INVOICES#{day:%Y-%m}", "GSI1SK": f"{day}#{key}",
+            "id": key, "patientId": patient["id"], "patientName": patient["name"], "status": "draft",
+            "createdAt": at, "lines": lines,
+            # The server adds up the lines; a total sent by the browser is never trusted.
+            "totalPaise": sum(line["amountPaise"] for line in lines)}
+    return item, [db.put(item), db.put({"PK": f"PATIENT#{patient['id']}", "SK": f"INV#{at}#{key}", "invoiceId": key}),
+                  db.audit(actor, "invoice.create", key)]
+
+
 @router.post("/invoices", response_model=s.Invoice, status_code=201)
 def create_invoice(body: s.InvoiceCreate, user: User = allow("staff", "accountant", "admin")):
     patient = db.get(f"PATIENT#{body.patientId}", "PROFILE")
     if not patient:
         raise HTTPException(404, "No such patient.")
-    key, at, day = db.new_id(), db.iso(db.now()), db.today()
-    item = {"PK": f"INVOICE#{key}", "SK": "META", "GSI1PK": f"INVOICES#{day:%Y-%m}", "GSI1SK": f"{day}#{key}",
-            "id": key, "patientName": patient["name"], "status": "draft", "createdAt": at, **body.model_dump(),
-            # The server adds up the lines; a total sent by the browser is never trusted.
-            "totalPaise": sum(line.amountPaise for line in body.lines)}
-    db.write(db.put(item), db.put({"PK": f"PATIENT#{body.patientId}", "SK": f"INV#{at}#{key}", "invoiceId": key}),
-             db.audit(user.id, "invoice.create", key))
+    item, actions = new_invoice(patient, [line.model_dump() for line in body.lines], user.id)
+    db.write(*actions)
     return item
 
 
@@ -48,6 +56,7 @@ def mark_paid(invoiceId: s.Id, body: s.PaymentCreate, user: User = allow("staff"
         raise HTTPException(409, "This invoice is already paid.")
     db.write(db.update(item["PK"], when={"status": item["status"]}, status="paid", method=body.method),
              db.audit(user.id, "invoice.paid", invoiceId))
+    announce("invoice.paid", invoiceId=invoiceId)
     return item | {"status": "paid"}
 
 

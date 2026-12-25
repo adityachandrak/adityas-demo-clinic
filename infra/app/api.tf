@@ -57,6 +57,18 @@ data "aws_iam_policy_document" "api" {
     resources = [aws_cognito_user_pool.clinic.arn]
   }
 
+  # The API may announce events, but only under its own name.
+  statement {
+    actions   = ["events:PutEvents"]
+    resources = ["arn:aws:events:${var.aws_region}:${data.aws_caller_identity.current.account_id}:event-bus/default"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "events:source"
+      values   = ["clinic.api"]
+    }
+  }
+
   # The Gemini key. scripts/set-gemini-key.sh puts it there; Terraform never sees its value.
   statement {
     actions   = ["ssm:GetParameter"]

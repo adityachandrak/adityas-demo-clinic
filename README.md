@@ -7,8 +7,8 @@ AI assistants, and automation, running serverless on AWS.
 
 ## Status
 
-Phase 6 of 10: the website books real slots, five demo logins open full dashboards, and an AI assistant
-chats with patients and staff and answers voice calls in the browser. Automation follows in phase 7.
+Phase 7 of 10: the website books real slots, five demo logins open full dashboards, an AI assistant chats and
+answers voice calls, and automation sends messages, drafts bills and orders, and works every morning by itself.
 
 ## Stack
 
@@ -18,6 +18,7 @@ chats with patients and staff and answers voice calls in the browser. Automation
 | Backend | Python, FastAPI on AWS Lambda |
 | Data | DynamoDB (single table), S3 |
 | Auth | Amazon Cognito |
+| Automation | EventBridge events and schedule, AWS Lambda worker, SQS for failures |
 | Edge | CloudFront with AWS WAF |
 | Infrastructure | Terraform |
 | CI/CD | GitHub Actions with OIDC, no stored AWS keys |
@@ -43,6 +44,7 @@ docs/              API contract, data model, permissions, setup
 4. [docs/PHASE-4.md](docs/PHASE-4.md): the website with booking and demo logins.
 5. [docs/PHASE-5.md](docs/PHASE-5.md): dashboards and report files.
 6. [docs/PHASE-6.md](docs/PHASE-6.md): AI assistants and voice calls.
+7. [docs/PHASE-7.md](docs/PHASE-7.md): automation.
 
 ## Design documents
 

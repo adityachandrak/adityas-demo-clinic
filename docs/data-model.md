@@ -30,7 +30,10 @@ Keys: `PK`, `SK`. One index, `GSI1` (`GSI1PK`, `GSI1SK`). Expiry attribute: `ttl
 | Contact message | `CONTACT#<date>` | `<id>` | | |
 | Report | `PATIENT#<id>` | `REPORT#<time>#<id>` | | |
 | Upload in progress | `PATIENT#<id>` | `UPLOAD#<id>` | | |
-| Uploads, AI messages, AI calls today | `COUNT#<date>` | `UPLOADS`, `MESSAGES`, `CALLS` | | |
+| Uploads, AI messages, AI calls today | `COUNT#<date>` | `UPLOADS`, `MESSAGES`, `CALLS`, `MORNINGS` | | |
+| Message to a patient | `PATIENT#<id>` | `MSG#<time>#<id>` | | |
+| Automation log | `FEED#<date>` | `<time>#<id>` | | |
+| Event already handled | `DONE#<key>` | `META` | | |
 | AI conversation | `CHAT#<id>` | `META` | | |
 | Change waiting for Confirm | `ACTION#<id>` | `META` | | |
 | Voice call | `CALL#<id>` | `META` | | |

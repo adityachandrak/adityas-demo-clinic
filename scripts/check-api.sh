@@ -85,6 +85,7 @@ call GET "/patients/$mine/reports/$upload" "$patient"; expect 403 "a visitor's f
 
 echo "Booking"
 visit=""
+started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 for days in 1 2 3 4 5 6 7; do
   day="$(python3 -c "from datetime import *; print((datetime.now(timezone(timedelta(hours=5,minutes=30)))+timedelta(days=$days)).date())")"
   call GET "/slots?date=$day&serviceId=$service" ""
@@ -96,6 +97,22 @@ call POST /appointments "$patient" "$visit"; expect 201 "patient books a slot"
 booked="$(read_json 'd["id"]')"
 call POST /appointments "$patient" "$visit"; expect 409 "same slot again: refused"
 call PATCH "/appointments/$booked" "$patient" '{"status":"cancelled"}'; expect 200 "patient cancels it"
+
+echo "Automation"
+call GET /messages "$staff"; expect 403 "only patients have messages"
+call GET /automations "$patient"; expect 403 "patient cannot see the automation log"
+call POST /automations/morning "$staff"; expect 403 "only an admin can run the morning work"
+new="len({m['title'] for m in d if m['at'] >= '$started'} & {'Your visit is booked', 'Your visit was cancelled'})"
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  call GET /messages "$patient"
+  if [ "$(read_json "$new")" = 2 ]; then break; fi
+  sleep 3
+done
+[ "$(read_json "$new")" = 2 ] || status="$status, but $(read_json "$new") of 2 messages"
+expect 200 "the booking and the cancellation each sent a message"
+call GET /automations "$admin"
+[ "$(read_json "len(d) > 0")" = True ] || status="$status, but empty"
+expect 200 "automation log: $(read_json 'len(d)') lines"
 
 echo "AI assistant"
 call GET /assistant ""; expect 401 "no login: refused"
