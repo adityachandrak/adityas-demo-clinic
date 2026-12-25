@@ -129,6 +129,21 @@ def write(*actions: dict) -> None:
         raise
 
 
+def count_today(name: str, most: int) -> bool:
+    """Adds one to today's counter. False once the day is full."""
+    try:
+        table().update_item(
+            Key={"PK": f"COUNT#{today()}", "SK": name.upper()},
+            UpdateExpression="ADD #n :one SET #t = :ttl", ConditionExpression="attribute_not_exists(#n) OR #n < :max",
+            ExpressionAttributeNames={"#n": name, "#t": "ttl"},
+            ExpressionAttributeValues={":one": 1, ":max": most, ":ttl": ttl(2)})
+    except ClientError as error:
+        if error.response["Error"]["Code"] != "ConditionalCheckFailedException":
+            raise
+        return False
+    return True
+
+
 def audit(actor: str, action: str, target: str) -> dict:
     moment, key = now(), new_id()
     return put({"PK": f"AUDIT#{today()}", "SK": f"{iso(moment)}#{key}", "id": key, "at": iso(moment),

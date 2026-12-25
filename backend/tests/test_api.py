@@ -19,7 +19,7 @@ from moto import mock_aws
 ROOT = pathlib.Path(__file__).parents[2]
 sys.path.insert(0, str(ROOT / "backend/app"))
 os.environ |= {"AWS_DEFAULT_REGION": "ap-south-1", "AWS_ACCESS_KEY_ID": "test", "AWS_SECRET_ACCESS_KEY": "test",
-               "TABLE_NAME": "clinic", "DEMO_PASSWORD": "Local-test-only-1", "REPORTS_BUCKET": "reports"}
+               "TABLE_NAME": "clinic", "DEMO_PASSWORD": "Local-test-only-1", "REPORTS_BUCKET": "reports", "GEMINI_KEY_NAME": "/clinic/key"}
 
 import auth  # noqa: E402
 import db  # noqa: E402
@@ -50,17 +50,19 @@ def make_aws():
     os.environ |= {"USER_POOL_ID": pool, "CLIENT_ID": client}
 
 
-def call(method, path, body=None, token=""):
+def call(method, path, body=None, token="", source="203.0.113.1", **headers):
     path, _, query = path.partition("?")
     raw = "" if body is None else base64.b64encode(json.dumps(body).encode()).decode()
     event = {"version": "2.0", "rawPath": path, "rawQueryString": query, "isBase64Encoded": True, "body": raw,
-             "headers": {"content-type": "application/json", "x-clinic-token": token},
+             "headers": {"content-type": "application/json", "x-clinic-token": token, "x-viewer-address": source, **headers},
              "requestContext": {"http": {"method": method, "path": path, "sourceIp": "203.0.113.1"}}}
     result = main.handler(event, None)
     return result["statusCode"], json.loads(result["body"]) if result.get("body", "null") else None
 
 
-class Api(unittest.TestCase):
+class Clinic(unittest.TestCase):
+    """A freshly seeded clinic with one signed-in user per role."""
+
     @classmethod
     def setUpClass(cls):
         cls.aws = mock_aws()
@@ -87,6 +89,8 @@ class Api(unittest.TestCase):
                 return {"serviceId": service["id"], **slots[0]}
         self.fail("no free slot")
 
+
+class Api(Clinic):
     def test_health_hides_the_reason(self):
         self.assertEqual(self.ok(200, None, "GET", "/api/health"), {"status": "healthy", "database": "ok"})
         with mock.patch.object(db, "get", side_effect=RuntimeError("secret detail")), mock.patch("builtins.print"):
@@ -113,7 +117,7 @@ class Api(unittest.TestCase):
             while "{" in real:
                 real = real[:real.index("{")] + "0" * 26 + real[real.index("}") + 1:]
             for method, operation in operations.items():
-                if method == "parameters" or path.startswith("/assistant"):
+                if method == "parameters":
                     continue
                 if "x-roles" not in operation:
                     continue
@@ -127,7 +131,8 @@ class Api(unittest.TestCase):
 
     def test_shapes_match_the_contract(self):
         contract, app = yaml.safe_load((ROOT / "docs/openapi.yaml").read_text()), main.FastAPI()
-        for module in (public, main.appointments, main.patients, reports, main.finance, main.stock, main.people):
+        for module in (public, main.appointments, main.patients, reports, main.finance, main.stock, main.people,
+                       main.assistant):
             app.include_router(module.router, prefix="/api")
         live = app.openapi()
 
@@ -135,9 +140,7 @@ class Api(unittest.TestCase):
             return {(method, path.removeprefix(prefix)): {code for code in operation["responses"] if code < "300"}
                     for path, methods in document["paths"].items() for method, operation in methods.items()
                     if method != "parameters"}
-        later = {("get", "/health"), ("post", "/assistant/messages"),
-                 ("post", "/assistant/actions/{actionId}/confirmation")}
-        written = {k: v for k, v in operations(contract, "").items() if k not in later}
+        written = {k: v for k, v in operations(contract, "").items() if k != ("get", "/health")}
         self.assertEqual(written, operations(live, "/api"))
         for name, schema in live["components"]["schemas"].items():
             if name in contract["components"]["schemas"]:

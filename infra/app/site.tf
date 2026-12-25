@@ -105,6 +105,15 @@ data "aws_cloudfront_response_headers_policy" "security" {
   name = "Managed-SecurityHeadersPolicy"
 }
 
+# Tells the API which address CloudFront saw. A visitor cannot forge it: the function overwrites the header.
+resource "aws_cloudfront_function" "viewer" {
+  name    = "${var.project}-viewer"
+  runtime = "cloudfront-js-2.0"
+  comment = "Adds the visitor's address for the assistant's region check"
+  publish = true
+  code    = file("${path.module}/viewer.js")
+}
+
 resource "aws_cloudfront_distribution" "site" {
   comment             = var.project
   enabled             = true
@@ -151,6 +160,11 @@ resource "aws_cloudfront_distribution" "site" {
     cache_policy_id            = data.aws_cloudfront_cache_policy.disabled.id
     origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_but_host.id
     response_headers_policy_id = data.aws_cloudfront_response_headers_policy.security.id
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.viewer.arn
+    }
   }
 
   restrictions {

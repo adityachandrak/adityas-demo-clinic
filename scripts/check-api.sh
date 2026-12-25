@@ -97,5 +97,30 @@ booked="$(read_json 'd["id"]')"
 call POST /appointments "$patient" "$visit"; expect 409 "same slot again: refused"
 call PATCH "/appointments/$booked" "$patient" '{"status":"cancelled"}'; expect 200 "patient cancels it"
 
+echo "AI assistant"
+call GET /assistant ""; expect 401 "no login: refused"
+call GET /assistant "$accountant"; expect 403 "accountant has no assistant"
+call GET /assistant "$patient"
+[ "$(read_json 'd["available"]')" = True ] || status="$status, switched off"
+expect 200 "assistant is on"
+# The region check must see the visitor's real address, even when the visitor sends a false one.
+seen="$(curl -4 -s --max-time 30 -H "x-clinic-token: $patient" -H 'x-forwarded-for: 203.0.113.9' \
+  -H 'x-viewer-address: 203.0.113.9' "$SITE/api/assistant" |
+  python3 -c 'import json,sys; print(json.load(sys.stdin)["address"])' 2>/dev/null)"
+real="$(curl -4 -s --max-time 30 https://checkip.amazonaws.com)"
+status=200
+[ -n "$real" ] && [ "$seen" = "$real" ] || status="another address"
+expect 200 "region check sees the real address"
+call POST /assistant/messages "$patient" '{"text":"What is the starting price of a root canal?"}'
+read_json 'd["text"]' | grep -Eq '4,?500' || status="$status, without the right price"
+expect 200 "chat answers from the clinic's own data"
+call POST /assistant/calls "$staff"; expect 403 "only patients can start a call"
+call POST /assistant/calls "$patient"; expect 201 "one-time pass for a voice call"
+line="$(read_json 'd["id"]')"
+call POST "/assistant/calls/$line/tools" "$patient" '{"name":"my_visits"}'; expect 200 "a call can look up visits"
+call POST "/assistant/calls/$line/tools" "$patient" '{"name":"find_patient","arguments":{"name":"Arjun"}}'
+[ "$(read_json '"error" in d["result"]')" = True ] || status="$status, but it looked"
+expect 200 "a call cannot look up other patients"
+
 echo
 if [ "$failed" = 0 ]; then echo "ALL CHECKS PASSED"; else echo "SOMETHING FAILED"; exit 1; fi

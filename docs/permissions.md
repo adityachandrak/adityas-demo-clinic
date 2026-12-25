@@ -17,6 +17,7 @@ hiding a button in the UI is never the control. Anything not listed is denied.
 | Purchase orders | None | Draft | Read | None | Approve |
 | Staff, shifts, leave | None | Own: read, request leave | Own: read, request leave | Own: read, request leave | All: read, write |
 | Hiring | None | None | None | None | Read, write |
+| AI assistant | Chat, voice call | Chat | None | Chat | Chat |
 | Audit log | None | None | None | None | Read |
 
 ## Rules
@@ -24,7 +25,9 @@ hiding a button in the UI is never the control. Anything not listed is denied.
 - There is no self-registration: visitors use the demo logins, so no real accounts are collected.
 - A patient asking for another patient's record gets `404`, so the API does not confirm it exists.
 - Reading a clinical record writes an audit entry, not only changing it.
-- AI assistants call the same API with the signed-in user's token, so they can never exceed that user.
+- The AI assistant runs the same API functions as the signed-in user, with that user's role and ownership checks,
+  so it can never exceed that user. It changes nothing itself: a person confirms each change with a button.
+- Phone numbers, emails and dates of birth are never sent to the AI.
 - Public demo logins see fictional data only, cannot manage users, and are reset nightly.
 - The real Admin account requires MFA and is separate from the demo Admin.
 - Because anyone can open the demo Admin, a job applicant's email and phone are masked before saving, and

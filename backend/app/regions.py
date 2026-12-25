@@ -1,0 +1,48 @@
+"""Where the visitor is, only as far as Google's terms for its free service need it.
+
+IP Geolocation by DB-IP (https://db-ip.com), CC BY 4.0. Rebuilt by scripts/build-region-table.py.
+"""
+
+import ipaddress
+import pathlib
+import zlib
+from array import array
+from bisect import bisect_right
+
+from fastapi import Request
+
+_tables: tuple[array, array] | None = None
+
+
+def tables() -> tuple[array, array]:
+    global _tables
+    if _tables is None:
+        raw = zlib.decompress(pathlib.Path(__file__).with_name("regions.bin").read_bytes())
+        split = 8 + 8 * int.from_bytes(raw[:8], "little")
+        v4, v6 = array("Q"), array("Q")
+        v4.frombytes(raw[8:split])
+        v6.frombytes(raw[split:])
+        _tables = v4, v6
+    return _tables
+
+
+def viewer(request: Request) -> str:
+    """The address CloudFront itself saw. infra/app/viewer.js overwrites whatever a visitor sends here.
+
+    X-Forwarded-For is not used: on the way through AWS it arrives as the visitor wrote it.
+    """
+    return request.headers.get("x-viewer-address", "")
+
+
+def paid_only(address: str) -> bool:
+    """True in the EEA, the UK and Switzerland, and whenever the address cannot be read."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return True
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    table, value = (tables()[0], int(ip)) if ip.version == 4 else (tables()[1], int(ip) >> 64)
+    place = bisect_right(table, value)
+    # An odd place is inside a range. A range's own last value lands just after it.
+    return place % 2 == 1 or (place > 0 and table[place - 1] == value)

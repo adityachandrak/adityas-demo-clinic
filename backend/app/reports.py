@@ -42,25 +42,12 @@ def s3():
     return _client
 
 
-def count_upload() -> None:
-    """Adds one to today's counter, and refuses once the day is full."""
-    try:
-        db.table().update_item(
-            Key={"PK": f"COUNT#{db.today()}", "SK": "UPLOADS"},
-            UpdateExpression="ADD #n :one SET #t = :ttl", ConditionExpression="attribute_not_exists(#n) OR #n < :max",
-            ExpressionAttributeNames={"#n": "uploads", "#t": "ttl"},
-            ExpressionAttributeValues={":one": 1, ":max": MAX_PER_DAY, ":ttl": db.ttl(2)})
-    except ClientError as error:
-        if error.response["Error"]["Code"] != "ConditionalCheckFailedException":
-            raise
-        raise HTTPException(429, "The demo has received enough files today. Please try tomorrow.") from None
-
-
 @router.post("/uploads", response_model=s.UploadLink, status_code=201)
 def create_upload(patientId: s.Id, body: s.UploadCreate, user: User = allow("patient", "doctor")):
     """A form that lets the browser send one file straight to storage, with type and size fixed."""
     find(patientId, user)
-    count_upload()
+    if not db.count_today("uploads", MAX_PER_DAY):
+        raise HTTPException(429, "The demo has received enough files today. Please try tomorrow.")
     key = db.new_id()
     form = s3().generate_presigned_post(
         bucket(), f"visitor/{key}", ExpiresIn=LINK_SECONDS, Fields={"Content-Type": body.contentType},
