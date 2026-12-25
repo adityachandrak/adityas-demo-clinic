@@ -7,14 +7,14 @@ AI assistants, and automation, running serverless on AWS.
 
 ## Status
 
-Phase 3 of 10: the full clinic API runs on AWS with fictional data, role checks and one-click demo logins.
-The website starts using it in phase 4.
+Phase 4 of 10: the public website books real slots through the API, and five demo logins open with one click.
+The full dashboards follow in phase 5.
 
 ## Stack
 
 | Area | Choice |
 | --- | --- |
-| Frontend | React, TypeScript, Vite, Tailwind |
+| Frontend | React, TypeScript, Vite, Three.js, hand-written CSS |
 | Backend | Python, FastAPI on AWS Lambda |
 | Data | DynamoDB (single table), S3 |
 | Auth | Amazon Cognito |
@@ -26,7 +26,7 @@ The website starts using it in phase 4.
 ## Layout
 
 ```
-frontend/          React app (phase 4 and 5)
+frontend/          React website and demo logins
 backend/           FastAPI app, demo data and tests
 scripts/           Live API check
 infra/bootstrap/   Run once by hand: state bucket, GitHub OIDC role, budget alert
@@ -40,6 +40,7 @@ docs/              API contract, data model, permissions, setup
 1. [docs/SETUP.md](docs/SETUP.md): connect GitHub and AWS.
 2. [docs/PHASE-2.md](docs/PHASE-2.md): put the site and API online.
 3. [docs/PHASE-3.md](docs/PHASE-3.md): the clinic backend and demo data.
+4. [docs/PHASE-4.md](docs/PHASE-4.md): the website with booking and demo logins.
 
 ## Design documents
 

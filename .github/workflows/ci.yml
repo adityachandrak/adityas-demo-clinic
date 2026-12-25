@@ -43,6 +43,25 @@ jobs:
       - run: python3 -W error::SyntaxWarning -m unittest discover -s backend/tests
       - run: backend/build.sh
 
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      # The types must match the API contract.
+      - run: npm run types && git diff --exit-code src/schema.d.ts
+      - run: npm run build
+
   api-contract:
     runs-on: ubuntu-latest
     timeout-minutes: 5

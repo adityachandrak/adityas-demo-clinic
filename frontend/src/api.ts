@@ -1,0 +1,83 @@
+import type { components } from "./schema";
+
+type Schemas = components["schemas"];
+export type Service = Schemas["Service"];
+export type Doctor = Schemas["Doctor"];
+export type Slot = Schemas["Slot"];
+export type Appointment = Schemas["Appointment"];
+export type Me = Schemas["Me"];
+export type Job = Schemas["Job"];
+export type FinanceReport = Schemas["FinanceReport"];
+export type Role = Me["roles"][number];
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export async function api<T>(method: string, path: string, options: { body?: unknown; token?: string } = {}) {
+  const headers: Record<string, string> = {};
+  let body: string | undefined;
+  if (options.token) headers["x-clinic-token"] = options.token;
+  if (method !== "GET") {
+    body = options.body === undefined ? "" : JSON.stringify(options.body);
+    headers["content-type"] = "application/json";
+    // CloudFront needs the fingerprint of the body to sign the request for Lambda.
+    headers["x-amz-content-sha256"] = await sha256(body);
+  }
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, { method, headers, body, signal: AbortSignal.timeout(20_000) });
+  } catch {
+    throw new ApiError(0, "Could not reach the clinic. Check your connection and try again.");
+  }
+  // A blocked request answers with a page instead of JSON.
+  const answer = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new ApiError(response.status, answer?.message ?? "Something went wrong. Try again in a minute.");
+  }
+  return answer as T;
+}
+
+// --- Demo sign-in -----------------------------------------------------------
+// The token lasts 30 minutes and stays in this tab only.
+
+const KEY = "clinic-session";
+export type Session = { role: Role; token: string; expiresAt: string };
+
+export function session(): Session | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(KEY) ?? "null") as Session | null;
+    return saved && Date.parse(saved.expiresAt) > Date.now() + 30_000 ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function signIn(role: Role): Promise<Session> {
+  const fresh = await api<Schemas["DemoSession"]>("POST", "/demo-session", { body: { role } });
+  const result = { role, ...fresh };
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify(result));
+  } catch {
+    // Private windows may refuse storage; this page still works until it is closed.
+  }
+  return result;
+}
+
+export function signOut() {
+  try {
+    sessionStorage.removeItem(KEY);
+  } catch {
+    // Nothing was saved.
+  }
+}
