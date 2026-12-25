@@ -1,13 +1,10 @@
 openapi: 3.1.0
 info:
   title: Aditya's Demo Clinic API
-  version: 0.5.0
+  version: 0.6.0
   description: 'Portfolio demo. Not a real clinic; all data is fictional.
 
-    `x-roles` lists who may call an operation. Ownership rules are in permissions.md.
-
-
-    The assistant arrives in phase 6; until then it answers 404.'
+    `x-roles` lists who may call an operation. Ownership rules are in permissions.md.'
 servers:
 - url: /api
 security:
@@ -1324,6 +1321,32 @@ paths:
           $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/TooMany'
+  /assistant:
+    get:
+      tags:
+      - Assistant
+      operationId: getAssistant
+      summary: Can this visitor use the assistant?
+      x-roles:
+      - patient
+      - staff
+      - doctor
+      - admin
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantStatus'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooMany'
   /assistant/messages:
     post:
       tags:
@@ -1358,6 +1381,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/TooMany'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /assistant/actions/{actionId}/confirmation:
     parameters:
     - name: actionId
@@ -1396,6 +1421,74 @@ paths:
           $ref: '#/components/responses/TooMany'
         '409':
           $ref: '#/components/responses/Conflict'
+  /assistant/calls:
+    post:
+      tags:
+      - Assistant
+      operationId: startAssistantCall
+      summary: Start a voice call with a one-time pass for Google's voice service
+      x-roles:
+      - patient
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Call'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /assistant/calls/{callId}/tools:
+    parameters:
+    - name: callId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    post:
+      tags:
+      - Assistant
+      operationId: useAssistantTool
+      summary: Run one tool the voice assistant asked for
+      x-roles:
+      - patient
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ToolUse'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolResult'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooMany'
   /audit:
     get:
       tags:
@@ -1660,6 +1753,12 @@ components:
             $ref: '#/components/schemas/Error'
     TooMany:
       description: Rate limit reached
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unavailable:
+      description: The AI service is off, out of free quota or not answering
       content:
         application/json:
           schema:
@@ -2778,6 +2877,74 @@ components:
           maxLength: 300
       required:
       - summary
+    AssistantStatus:
+      type: object
+      additionalProperties: false
+      properties:
+        available:
+          type: boolean
+        reason:
+          type: string
+          enum:
+          - region
+          - 'off'
+        message:
+          type: string
+          maxLength: 300
+        address:
+          type: string
+          maxLength: 45
+          description: The caller's own internet address, as used for the region check
+      required:
+      - available
+      - address
+    Call:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        token:
+          type: string
+          description: Works once, for one call with fixed instructions
+        model:
+          type: string
+        seconds:
+          type: integer
+      required:
+      - id
+      - token
+      - model
+      - seconds
+    ToolUse:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          pattern: ^[a-z_]{1,40}$
+        arguments:
+          type: object
+          maxProperties: 10
+          additionalProperties:
+            type: string
+            minLength: 1
+            maxLength: 500
+      required:
+      - name
+    ToolResult:
+      type: object
+      additionalProperties: false
+      properties:
+        result:
+          type: object
+          additionalProperties: true
+        proposedAction:
+          $ref: '#/components/schemas/ProposedAction'
+      required:
+      - result
     AuditEntry:
       type: object
       additionalProperties: false

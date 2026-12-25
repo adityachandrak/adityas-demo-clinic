@@ -1,3 +1,7 @@
+locals {
+  gemini_key_name = "/${var.project}/gemini-api-key"
+}
+
 # backend/build.sh fills backend/dist. Run it before every plan.
 data "archive_file" "api" {
   type        = "zip"
@@ -52,6 +56,12 @@ data "aws_iam_policy_document" "api" {
     actions   = ["cognito-idp:AdminInitiateAuth"]
     resources = [aws_cognito_user_pool.clinic.arn]
   }
+
+  # The Gemini key. scripts/set-gemini-key.sh puts it there; Terraform never sees its value.
+  statement {
+    actions   = ["ssm:GetParameter"]
+    resources = ["arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter${local.gemini_key_name}"]
+  }
 }
 
 resource "aws_iam_role_policy" "api" {
@@ -74,16 +84,17 @@ resource "aws_lambda_function" "api" {
   filename                       = data.archive_file.api.output_path
   source_code_hash               = data.archive_file.api.output_base64sha256
   memory_size                    = 1024 # More memory also means more CPU, so a cold start is shorter.
-  timeout                        = 15
+  timeout                        = 28   # The assistant may think for a while. CloudFront waits 30 seconds.
   reserved_concurrent_executions = var.api_reserved_concurrency
 
   environment {
     variables = {
-      TABLE_NAME     = aws_dynamodb_table.clinic.name
-      REPORTS_BUCKET = aws_s3_bucket.reports.id
-      USER_POOL_ID   = aws_cognito_user_pool.clinic.id
-      CLIENT_ID      = aws_cognito_user_pool_client.web.id
-      DEMO_PASSWORD  = local.demo_password
+      TABLE_NAME      = aws_dynamodb_table.clinic.name
+      REPORTS_BUCKET  = aws_s3_bucket.reports.id
+      USER_POOL_ID    = aws_cognito_user_pool.clinic.id
+      CLIENT_ID       = aws_cognito_user_pool_client.web.id
+      DEMO_PASSWORD   = local.demo_password
+      GEMINI_KEY_NAME = local.gemini_key_name
     }
   }
 

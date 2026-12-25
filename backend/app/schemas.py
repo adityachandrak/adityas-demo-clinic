@@ -1,7 +1,7 @@
 """Request and response shapes. Field names match docs/openapi.yaml."""
 
 from datetime import date, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
@@ -392,3 +392,48 @@ class AuditEntry(Out):
     actorName: str
     action: str
     target: str
+
+
+class AssistantStatus(Out):
+    available: bool
+    reason: Literal["region", "off"] | None = None
+    message: str | None = None
+    address: str
+
+
+class AssistantMessage(In):
+    text: text(1000)
+    conversationId: Id | None = None
+
+
+class ProposedAction(Out):
+    id: str
+    summary: str
+    expiresAt: datetime
+
+
+class AssistantReply(Out):
+    conversationId: str
+    text: str
+    proposedAction: ProposedAction | None = None
+
+
+class ActionResult(Out):
+    summary: str
+
+
+class Call(Out):
+    id: str
+    token: str
+    model: str
+    seconds: int
+
+
+class ToolUse(In):
+    name: Annotated[str, StringConstraints(pattern=r"^[a-z_]{1,40}$")]
+    arguments: Annotated[dict[text(40), text(500)], Field(max_length=10)] = {}
+
+
+class ToolResult(Out):
+    result: dict[str, Any]
+    proposedAction: ProposedAction | None = None

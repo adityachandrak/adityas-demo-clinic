@@ -549,6 +549,23 @@ export interface paths {
         patch: operations["moveApplication"];
         trace?: never;
     };
+    "/assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Can this visitor use the assistant? */
+        get: operations["getAssistant"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assistant/messages": {
         parameters: {
             query?: never;
@@ -579,6 +596,42 @@ export interface paths {
         put?: never;
         /** Run an action the assistant proposed */
         post: operations["confirmAssistantAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a voice call with a one-time pass for Google's voice service */
+        post: operations["startAssistantCall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/calls/{callId}/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                callId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run one tool the voice assistant asked for */
+        post: operations["useAssistantTool"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1031,6 +1084,33 @@ export interface components {
         ActionResult: {
             summary: string;
         };
+        AssistantStatus: {
+            available: boolean;
+            /** @enum {string} */
+            reason?: "region" | "off";
+            message?: string;
+            /** @description The caller's own internet address, as used for the region check */
+            address: string;
+        };
+        Call: {
+            id: string;
+            /** @description Works once, for one call with fixed instructions */
+            token: string;
+            model: string;
+            seconds: number;
+        };
+        ToolUse: {
+            name: string;
+            arguments?: {
+                [key: string]: string;
+            };
+        };
+        ToolResult: {
+            result: {
+                [key: string]: unknown;
+            };
+            proposedAction?: components["schemas"]["ProposedAction"];
+        };
         AuditEntry: {
             id: string;
             /** Format: date-time */
@@ -1129,6 +1209,15 @@ export interface components {
         };
         /** @description Rate limit reached */
         TooMany: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The AI service is off, out of free quota or not answering */
+        Unavailable: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2232,6 +2321,30 @@ export interface operations {
             429: components["responses"]["TooMany"];
         };
     };
+    getAssistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantStatus"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooMany"];
+        };
+    };
     sendAssistantMessage: {
         parameters: {
             query?: never;
@@ -2259,6 +2372,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooMany"];
+            503: components["responses"]["Unavailable"];
         };
     };
     confirmAssistantAction: {
@@ -2279,6 +2393,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActionResult"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooMany"];
+        };
+    };
+    startAssistantCall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Call"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooMany"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    useAssistantTool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                callId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToolUse"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolResult"];
                 };
             };
             400: components["responses"]["Invalid"];

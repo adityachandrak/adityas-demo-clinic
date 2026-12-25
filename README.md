@@ -7,8 +7,8 @@ AI assistants, and automation, running serverless on AWS.
 
 ## Status
 
-Phase 5 of 10: the website books real slots, and five demo logins open full dashboards for the patient,
-front desk, doctor, accountant and admin. AI assistants follow in phase 6.
+Phase 6 of 10: the website books real slots, five demo logins open full dashboards, and an AI assistant
+chats with patients and staff and answers voice calls in the browser. Automation follows in phase 7.
 
 ## Stack
 
@@ -21,14 +21,14 @@ front desk, doctor, accountant and admin. AI assistants follow in phase 6.
 | Edge | CloudFront with AWS WAF |
 | Infrastructure | Terraform |
 | CI/CD | GitHub Actions with OIDC, no stored AWS keys |
-| AI | Gemini, LangGraph, tool calling |
+| AI | Gemini, Gemini Live, LangGraph, tool calling with human confirmation |
 
 ## Layout
 
 ```
 frontend/          React website and demo logins
 backend/           FastAPI app, demo data and tests
-scripts/           Live API check
+scripts/           Live checks, Gemini key setup
 infra/bootstrap/   Run once by hand: state bucket, GitHub OIDC role, budget alert
 infra/app/         Website, API, database, sign-in, queues, alarms
 docs/              API contract, data model, permissions, setup
@@ -42,9 +42,12 @@ docs/              API contract, data model, permissions, setup
 3. [docs/PHASE-3.md](docs/PHASE-3.md): the clinic backend and demo data.
 4. [docs/PHASE-4.md](docs/PHASE-4.md): the website with booking and demo logins.
 5. [docs/PHASE-5.md](docs/PHASE-5.md): dashboards and report files.
+6. [docs/PHASE-6.md](docs/PHASE-6.md): AI assistants and voice calls.
 
 ## Design documents
 
 - [API contract](docs/openapi.yaml)
 - [Data model](docs/data-model.md)
 - [Permissions](docs/permissions.md)
+
+The assistant's region check uses [IP Geolocation by DB-IP](https://db-ip.com) (CC BY 4.0).

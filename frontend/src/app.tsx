@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { api, ApiError, type Me, type Role, session, type Session, signIn, signOut } from "./api";
+import { Assistant } from "./dash/assistant";
 import { Bills, Expenses, Overview } from "./dash/money";
 import { Patients } from "./dash/patients";
 import { MyRecord } from "./dash/record";
@@ -11,7 +12,7 @@ import { message } from "./format";
 import { mount } from "./layout";
 
 const ROLES: [Role, string, string][] = [
-  ["patient", "Patient", "Visits, dental chart, prescriptions, reports and bills."],
+  ["patient", "Patient", "Visits, dental chart, reports, bills, and an AI you can chat with or call."],
   ["staff", "Front desk", "Check-in, patients, bills and medicine stock."],
   ["doctor", "Doctor", "Today's patients, records, notes and prescriptions."],
   ["accountant", "Accountant", "Income, expenses and unpaid bills."],
@@ -28,13 +29,19 @@ function tabs(role: Role, patient: string, openPatient: (id: string) => void): T
   const work: Tab = ["work", "My shifts", () => <MyWork />];
   const overview: Tab = ["overview", "Overview", () => <Overview />];
   const expenses: Tab = ["expenses", "Expenses", () => <Expenses />];
+  const assistant: Tab = ["assistant", "AI assistant", () => <Assistant />];
   switch (role) {
     case "patient":
-      return [["visits", "Visits", () => <MyVisits />], ["record", "My record", () => <MyRecord />], bills];
+      return [
+        ["visits", "Visits", () => <MyVisits />],
+        ["record", "My record", () => <MyRecord />],
+        bills,
+        assistant,
+      ];
     case "staff":
-      return [day, patients, bills, stock, work];
+      return [day, patients, bills, stock, work, assistant];
     case "doctor":
-      return [day, patients, stock, work];
+      return [day, patients, stock, work, assistant];
     case "accountant":
       return [overview, bills, expenses, stock, work];
     case "admin":
@@ -48,6 +55,7 @@ function tabs(role: Role, patient: string, openPatient: (id: string) => void): T
         ["team", "Team", () => <Team />],
         ["hiring", "Hiring", () => <Hiring />],
         ["audit", "Audit log", () => <Audit />],
+        assistant,
       ];
   }
 }

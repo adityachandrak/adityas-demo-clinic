@@ -9,6 +9,7 @@ from mangum import Mangum
 from starlette.exceptions import HTTPException
 
 import appointments
+import assistant
 import db
 import finance
 import patients
@@ -19,7 +20,7 @@ import stock
 from schemas import Health
 
 CODES = {400: "invalid", 401: "unauthenticated", 403: "forbidden", 404: "not_found", 405: "not_allowed",
-         409: "conflict", 429: "too_many"}
+         409: "conflict", 429: "too_many", 503: "unavailable"}
 
 # The contract is published in docs/openapi.yaml; the live API does not describe itself.
 app = FastAPI(title="Aditya's Demo Clinic API", openapi_url=None)
@@ -68,7 +69,7 @@ def health():
     return {"status": "healthy", "database": "ok"}
 
 
-for module in (public, appointments, patients, reports, finance, stock, people):
+for module in (public, appointments, patients, reports, finance, stock, people, assistant):
     app.include_router(module.router, prefix="/api")
 
 handler = Mangum(app, lifespan="off")

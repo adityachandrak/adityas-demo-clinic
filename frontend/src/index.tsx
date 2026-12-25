@@ -40,6 +40,10 @@ const QUESTIONS = [
     "Yes. Demo login opens the patient, front desk, doctor, accountant or admin view with one click and no password.",
   ],
   [
+    "Can I talk to the AI?",
+    "Yes. Open the patient demo and choose AI assistant. You can chat with it or call it, in Hindi or English. It books a visit only after you press Confirm.",
+  ],
+  [
     "Do you keep my details?",
     "Booking asks for none. Messages and job applications are deleted at the nightly reset.",
   ],
@@ -61,8 +65,8 @@ function Hero() {
             <a className="btn main" href="#book">
               Book a visit
             </a>
-            <a className="btn glass" href="#services">
-              See prices
+            <a className="btn glass" href="/app.html#assistant">
+              Talk to our AI
             </a>
           </div>
         </div>
@@ -243,7 +247,7 @@ function Home() {
                 <h2>Built by its founder</h2>
                 <p>
                   I am building this clinic platform end to end: the website, the booking system, the cloud it
-                  runs on and the AI that will answer patients.
+                  runs on and the AI that answers patients.
                 </p>
                 <p className="who">Aditya Kumar, founder and engineer</p>
               </div>

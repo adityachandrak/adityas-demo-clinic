@@ -23,6 +23,10 @@ export type Shift = Schemas["Shift"];
 export type LeaveRequest = Schemas["LeaveRequest"];
 export type Application = Schemas["Application"];
 export type AuditEntry = Schemas["AuditEntry"];
+export type AssistantStatus = Schemas["AssistantStatus"];
+export type AssistantReply = Schemas["AssistantReply"];
+export type ProposedAction = Schemas["ProposedAction"];
+export type Call = Schemas["Call"];
 export type Role = Me["roles"][number];
 
 export class ApiError extends Error {
@@ -39,7 +43,11 @@ async function sha256(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export async function api<T>(method: string, path: string, options: { body?: unknown; token?: string } = {}) {
+export async function api<T>(
+  method: string,
+  path: string,
+  options: { body?: unknown; token?: string; seconds?: number } = {},
+) {
   const headers: Record<string, string> = {};
   let body: string | undefined;
   if (options.token) headers["x-clinic-token"] = options.token;
@@ -51,7 +59,12 @@ export async function api<T>(method: string, path: string, options: { body?: unk
   }
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, { method, headers, body, signal: AbortSignal.timeout(20_000) });
+    response = await fetch(`/api${path}`, {
+      method,
+      headers,
+      body,
+      signal: AbortSignal.timeout((options.seconds ?? 20) * 1000),
+    });
   } catch {
     throw new ApiError(0, "Could not reach the clinic. Check your connection and try again.");
   }
