@@ -1,11 +1,18 @@
 # Frontend
 
-React app, built in phases 4 and 5.
+React, TypeScript and Vite. Three pages: `index.html` (website and booking), `careers.html` and
+`app.html` (demo logins).
 
-Theme decisions:
+```bash
+npm ci
+npm run dev     # opens the site on this computer, with data from the live demo API
+npm run build   # type check, then writes dist/ for Terraform to upload
+npm run preview # opens the built site, exactly as it will go live
+npm run types   # after a change to docs/openapi.yaml
+```
 
-- Scroll-driven animated background made from the owner's photo.
-- Liquid glass buttons, cards, navigation and forms.
-- Dense tables use a more opaque surface so numbers stay readable.
+- `src/api.ts` is the only place that talks to the API. Its types come from the API contract.
+- `src/room.js` draws the 3D clinic. It loads after the text, and the page works without it.
+- Liquid glass bends the background in Chromium; other browsers get a frosted fallback.
 - `prefers-reduced-motion` turns the scroll animation off.
-- Browsers without SVG backdrop refraction get a plain frosted glass fallback.
+- Fonts and libraries are served from our own site, so the page contacts no third party.

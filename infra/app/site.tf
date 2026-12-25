@@ -38,15 +38,17 @@ resource "aws_s3_bucket_policy" "site" {
 }
 
 locals {
-  site_dir = "${path.module}/../../frontend/public"
+  # frontend/dist is made by `npm run build`. Run it before every plan.
+  site_dir = "${path.module}/../../frontend/dist"
 
   content_types = {
-    html = "text/html; charset=utf-8"
-    css  = "text/css; charset=utf-8"
-    js   = "text/javascript; charset=utf-8"
-    jpg  = "image/jpeg"
-    svg  = "image/svg+xml"
-    txt  = "text/plain; charset=utf-8"
+    html  = "text/html; charset=utf-8"
+    css   = "text/css; charset=utf-8"
+    js    = "text/javascript; charset=utf-8"
+    jpg   = "image/jpeg"
+    svg   = "image/svg+xml"
+    txt   = "text/plain; charset=utf-8"
+    woff2 = "font/woff2"
   }
 }
 
@@ -63,8 +65,11 @@ resource "aws_s3_object" "site" {
   etag         = filemd5("${local.site_dir}/${each.value}")
   content_type = local.content_types[reverse(split(".", each.value))[0]]
 
-  # Pages are always rechecked; other files refresh within five minutes.
-  cache_control = endswith(each.value, ".html") ? "no-cache" : "public, max-age=300"
+  # Pages are always rechecked. Files in assets/ carry a fingerprint in their name, so they never change.
+  cache_control = (
+    endswith(each.value, ".html") ? "no-cache" :
+    startswith(each.value, "assets/") ? "public, max-age=31536000, immutable" : "public, max-age=300"
+  )
 }
 
 # --- CloudFront: the only public door ---------------------------------------

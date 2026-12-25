@@ -20,7 +20,7 @@ hiding a button in the UI is never the control. Anything not listed is denied.
 
 ## Rules
 
-- Self-registration always creates a Patient. Only an Admin assigns other roles.
+- There is no self-registration: visitors use the demo logins, so no real accounts are collected.
 - A patient asking for another patient's record gets `404`, so the API does not confirm it exists.
 - Reading a clinical record writes an audit entry, not only changing it.
 - AI assistants call the same API with the signed-in user's token, so they can never exceed that user.

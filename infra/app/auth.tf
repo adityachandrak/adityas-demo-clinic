@@ -18,7 +18,7 @@ resource "aws_cognito_user_pool" "clinic" {
     temporary_password_validity_days = 3
   }
 
-  # Public sign-up opens in phase 4, together with the page that uses it.
+  # Visitors use the demo logins. Sign-up stays closed, so the demo never collects real people's accounts.
   admin_create_user_config {
     allow_admin_create_user_only = true
   }
