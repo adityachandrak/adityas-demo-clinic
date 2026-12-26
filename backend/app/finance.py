@@ -76,7 +76,7 @@ def add_expense(body: s.ExpenseCreate, user: User = allow("accountant", "admin")
 
 
 @router.get("/reports/finance", response_model=s.FinanceReport)
-def finance_report(month: str = Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$"), user: User = allow("accountant", "admin")):
+def finance_report(month: str = Query(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$"), user: User = allow("accountant", "admin")):
     invoices = db.query(f"INVOICES#{month}", index=True, limit=2000)
     expenses = sum(int(e["amountPaise"]) for e in db.query(f"EXPENSES#{month}", limit=2000))
     revenue = sum(int(i["totalPaise"]) for i in invoices if i["status"] == "paid")

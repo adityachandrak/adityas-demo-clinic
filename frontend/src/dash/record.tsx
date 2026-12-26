@@ -63,11 +63,14 @@ function ToothChart({ record, onChange }: { record: ClinicalRecord; onChange: ()
                     key={id}
                     className={`tooth ${status(id)}`}
                     aria-pressed={tooth === id}
-                    aria-label={`Tooth ${id}, ${label(status(id))}`}
                     onClick={() => setTooth(id)}
                   >
-                    <b>{TEETH.find(([item]) => item === status(id))![1]}</b>
-                    <span>{id}</span>
+                    <b aria-hidden="true">{TEETH.find(([item]) => item === status(id))![1]}</b>
+                    <span>
+                      <span className="off-screen">Tooth </span>
+                      {id}
+                      <span className="off-screen">, {label(status(id))}</span>
+                    </span>
                   </button>
                 );
               })}

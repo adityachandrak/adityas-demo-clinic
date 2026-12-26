@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 import db
 import gemini
+import limits
 import regions
 import schemas as s
 import tools
@@ -19,6 +20,7 @@ ROLES = ("patient", "staff", "doctor", "admin")
 # For the whole demo. Google's free limit is shared by every visitor.
 MESSAGES_PER_DAY = int(os.environ.get("MESSAGES_PER_DAY", "150"))
 CALLS_PER_DAY = int(os.environ.get("CALLS_PER_DAY", "20"))
+MESSAGES_PER_VISITOR, CALLS_PER_VISITOR = 40, 6
 MESSAGES_PER_CHAT, TOOLS_PER_CALL = 30, 30
 REMEMBERED = 12  # Messages sent along as memory of the conversation.
 CALL_SECONDS = 240
@@ -71,6 +73,8 @@ def ready(request: Request) -> None:
 
 
 TIRED = "The assistant has used up its free limit for now. Please try again later; the rest of the demo works."
+
+YOUR_SHARE = "You have used today's share of the assistant. The rest of the demo works; please come back tomorrow."
 
 
 def refuse(error: gemini.Unavailable) -> HTTPException:
@@ -173,6 +177,8 @@ def send_message(request: Request, body: s.AssistantMessage, user: User = allow(
             raise HTTPException(404, "This conversation has ended. Start a new one.")
         if chat["count"] >= MESSAGES_PER_CHAT:
             raise HTTPException(429, "This conversation is full. Start a new one.")
+    if not limits.share(request, "own-messages", MESSAGES_PER_VISITOR):
+        raise HTTPException(429, YOUR_SHARE)
     if not db.count_today("messages", MESSAGES_PER_DAY):
         raise HTTPException(429, TIRED)
     history = [*chat["messages"], {"role": "user", "text": body.text}][-REMEMBERED:]
@@ -194,6 +200,8 @@ def confirm_action(actionId: s.Id, user: User = allow(*ROLES)):
 def start_call(request: Request, user: User = allow("patient")):
     """The browser talks to Google directly, with a pass that works once and for a few minutes."""
     ready(request)
+    if not limits.share(request, "own-calls", CALLS_PER_VISITOR):
+        raise HTTPException(429, YOUR_SHARE)
     if not db.count_today("calls", CALLS_PER_DAY):
         raise HTTPException(429, TIRED)
     try:

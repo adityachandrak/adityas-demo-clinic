@@ -225,8 +225,9 @@ def handler(event, context):
     fresh, ids = rows(random.Random(str(today)), today)
     fresh += demo_logins(ids)
     table = db.table()
-    # Logins are kept, so a real administrator's link survives a reset.
-    scan, removed = {"ProjectionExpression": "PK, SK", "FilterExpression": ~Attr("PK").begins_with("USER#")}, 0
+    # Logins are kept, so a real administrator's link survives a reset. So are today's limits.
+    keep = Attr("PK").begins_with("USER#") | Attr("PK").begins_with("COUNT#")
+    scan, removed = {"ProjectionExpression": "PK, SK", "FilterExpression": ~keep}, 0
     with table.batch_writer() as batch:
         while True:
             page = table.scan(**scan)

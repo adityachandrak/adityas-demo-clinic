@@ -1,10 +1,12 @@
 openapi: 3.1.0
 info:
   title: Aditya's Demo Clinic API
-  version: 0.7.0
+  version: 0.9.0
   description: 'Portfolio demo. Not a real clinic; all data is fictional.
 
-    `x-roles` lists who may call an operation. Ownership rules are in permissions.md.'
+    `x-roles` lists who may call an operation. Ownership rules are in permissions.md.
+
+    Every operation that changes something counts towards a daily share per visitor.'
 servers:
 - url: /api
 security:
@@ -1176,7 +1178,7 @@ paths:
       tags:
       - Hiring
       operationId: listJobs
-      summary: Open positions
+      summary: Open positions. With an admin login, also the ones that visitors added
       security: []
       responses:
         '200':
@@ -1195,7 +1197,7 @@ paths:
       tags:
       - Hiring
       operationId: createJob
-      summary: Publish a position
+      summary: Add a position, shown only in the admin dashboard of this demo
       x-roles:
       - admin
       requestBody:

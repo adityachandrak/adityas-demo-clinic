@@ -2,7 +2,7 @@
 
 import json
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from mangum import Mangum
@@ -18,13 +18,14 @@ import people
 import public
 import reports
 import stock
+from limits import fair_use
 from schemas import Health
 
 CODES = {400: "invalid", 401: "unauthenticated", 403: "forbidden", 404: "not_found", 405: "not_allowed",
          409: "conflict", 429: "too_many", 503: "unavailable"}
 
 # The contract is published in docs/openapi.yaml; the live API does not describe itself.
-app = FastAPI(title="Aditya's Demo Clinic API", openapi_url=None)
+app = FastAPI(title="Aditya's Demo Clinic API", openapi_url=None, dependencies=[Depends(fair_use)])
 
 
 def problem(status: int, message: str) -> JSONResponse:

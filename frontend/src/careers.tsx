@@ -24,8 +24,8 @@ function Apply({ job }: { job: Job }) {
   if (state === "closed") {
     return (
       <div className="row">
-        <button className="btn main" onClick={() => setState("open")} aria-label={`Apply for ${job.title}`}>
-          Try applying
+        <button className="btn main" onClick={() => setState("open")}>
+          Try applying<span className="off-screen"> for {job.title}</span>
         </button>
       </div>
     );

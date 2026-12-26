@@ -1,15 +1,25 @@
 # One grouped pull request a month for each kind of dependency. The checks decide whether it is safe.
+# A new version waits a week first, because most poisoned packages are found within days.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directories: ["/", "/.github/actions/build"]
     schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
     groups: { actions: { patterns: ["*"] } }
   - package-ecosystem: npm
-    directory: /frontend
+    directories: ["/frontend", "/e2e"]
     schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
     groups: { website: { patterns: ["*"] } }
+    ignore:
+      # Each new version can change how the 3D room looks, so a person moves it by hand.
+      - dependency-name: three
+      # openapi-typescript works with version 5 only.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
   - package-ecosystem: pip
     directory: /backend
     schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
     groups: { api: { patterns: ["*"] } }

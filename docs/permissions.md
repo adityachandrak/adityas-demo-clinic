@@ -16,7 +16,7 @@ hiding a button in the UI is never the control. Anything not listed is denied.
 | Medicine and stock | None | Read, write | Read | Read | Read, write |
 | Purchase orders | None | Draft | Read | None | Approve |
 | Staff, shifts, leave | None | Own: read, request leave | Own: read, request leave | Own: read, request leave | All: read, write |
-| Hiring | None | None | None | None | Read, write |
+| Hiring | None | None | None | None | Read, write. Added jobs never appear on the public page |
 | AI assistant | Chat, voice call | Chat | None | Chat | Chat |
 | Messages from automation | Own: read | None | None | None | None |
 | Automation log | None | Read | None | None | Read, run the morning work |
@@ -36,6 +36,8 @@ hiding a button in the UI is never the control. Anything not listed is denied.
 - The real Admin account requires MFA and is separate from the demo Admin.
 - Because anyone can open the demo Admin, a job applicant's email and phone are masked before saving, and
   no API returns contact-form messages. They are deleted at the nightly reset.
+- One visitor can make 300 changes, send 40 assistant messages and start 6 calls a day. The visitor is counted by a
+  code that changes daily; the address itself is never stored.
 - The browser gets Cognito's ID token only. It cannot change the shared demo account's password.
 - Nobody can open a file that a visitor uploaded. The API checks its first bytes, never stores its name,
   accepts at most 60 files a day of up to 4 MB, and storage deletes it within two days.

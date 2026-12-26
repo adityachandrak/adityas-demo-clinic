@@ -91,7 +91,7 @@ def decide_leave(staffId: s.Id, leaveId: s.Id, body: s.LeaveDecision, user: User
 @router.post("/jobs", response_model=s.Job, status_code=201)
 def create_job(body: s.JobCreate, user: User = allow("admin")):
     key = db.new_id()
-    item = {"PK": f"JOB#{key}", "SK": "META", "GSI1PK": "JOBS", "GSI1SK": f"open#{key}", "id": key,
+    item = {"PK": f"JOB#{key}", "SK": "META", "GSI1PK": "JOBS", "GSI1SK": f"visitor#{key}", "id": key,
             "status": "open", **body.model_dump()}
     db.write(db.put(item), db.audit(user.id, "job.create", key))
     return item

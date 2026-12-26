@@ -75,7 +75,7 @@ def use(user: User, name: str, given: dict) -> dict:
         return {"error": str(error.detail)}
     except ValidationError as error:
         return {"error": f"Not valid: {error.errors()[0]['msg']}"[:300]}
-    except ValueError:
+    except (ValueError, OverflowError):
         return {"error": "Not valid. Dates look like 2026-01-31 and times like 2026-01-31T10:30:00+05:30."}
 
 
