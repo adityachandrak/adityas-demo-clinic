@@ -1,0 +1,3 @@
+# Only for the container. Lambda brings its own copy of boto3 and needs no web server.
+boto3==1.45.8
+uvicorn==0.58.0

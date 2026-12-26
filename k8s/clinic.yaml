@@ -1,0 +1,143 @@
+# The clinic API on Kubernetes: two copies, health checks, no root, and a local DynamoDB beside them.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: clinic
+data:
+  TABLE_NAME: clinic
+  AWS_ENDPOINT_URL_DYNAMODB: http://database:8000
+  AWS_DEFAULT_REGION: ap-south-1
+  # The local database accepts any name. These open nothing on AWS.
+  AWS_ACCESS_KEY_ID: local
+  AWS_SECRET_ACCESS_KEY: local
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: database
+spec:
+  selector:
+    matchLabels: { app: database }
+  template:
+    metadata:
+      labels: { app: database }
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: dynamodb
+          image: amazon/dynamodb-local:2.5.2
+          args: ["-jar", "DynamoDBLocal.jar", "-inMemory", "-sharedDb"]
+          ports: [{ containerPort: 8000 }]
+          readinessProbe:
+            tcpSocket: { port: 8000 }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 768Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: database
+spec:
+  selector: { app: database }
+  ports: [{ port: 8000 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: database
+spec:
+  podSelector:
+    matchLabels: { app: database }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { uses-database: "true" }
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: prepare
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels: { uses-database: "true" }
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+        - name: prepare
+          image: clinic-api:ci
+          command: ["python", "local.py"]
+          envFrom: [{ configMapRef: { name: clinic } }]
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+            seccompProfile: { type: RuntimeDefault }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 2
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: { app: api }
+  template:
+    metadata:
+      labels: { app: api, uses-database: "true" }
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: api
+          image: clinic-api:ci
+          envFrom: [{ configMapRef: { name: clinic } }]
+          ports: [{ containerPort: 8000 }]
+          # Ready only when the database answers too.
+          readinessProbe:
+            httpGet: { path: /api/health, port: 8000 }
+            periodSeconds: 3
+            timeoutSeconds: 3
+          livenessProbe:
+            tcpSocket: { port: 8000 }
+            initialDelaySeconds: 10
+          # Visitors already on their way still get an answer while a copy shuts down.
+          lifecycle:
+            preStop:
+              exec: { command: ["sleep", "5"] }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 384Mi }
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+            seccompProfile: { type: RuntimeDefault }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+spec:
+  type: NodePort
+  selector: { app: api }
+  ports: [{ port: 80, targetPort: 8000, nodePort: 30080 }]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: api
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: api }

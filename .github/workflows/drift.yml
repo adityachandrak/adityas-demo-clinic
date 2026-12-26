@@ -1,0 +1,37 @@
+name: Drift
+
+# Every morning: is AWS still exactly what main describes? A difference fails the run, and GitHub emails the owner.
+on:
+  schedule:
+    - cron: "47 3 * * *" # 09:17 India time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_READ_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      - uses: ./.github/actions/build
+        with:
+          state-bucket: ${{ vars.STATE_BUCKET }}
+      - name: Compare
+        run: |
+          terraform -chdir=infra/app plan -input=false -lock=false -out=drift.tfplan > /dev/null
+          terraform -chdir=infra/app show -json drift.tfplan | python3 scripts/plan-guard.py --expect-none

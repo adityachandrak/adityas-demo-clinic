@@ -7,8 +7,8 @@ AI assistants, and automation, running serverless on AWS.
 
 ## Status
 
-Phase 7 of 10: the website books real slots, five demo logins open full dashboards, an AI assistant chats and
-answers voice calls, and automation sends messages, drafts bills and orders, and works every morning by itself.
+Phase 8 of 10: the website books real slots, five demo logins open full dashboards, an AI assistant chats and
+answers voice calls, automation does the routine work, and every merge is tested, approved and released by GitHub.
 
 ## Stack
 
@@ -21,7 +21,9 @@ answers voice calls, and automation sends messages, drafts bills and orders, and
 | Automation | EventBridge events and schedule, AWS Lambda worker, SQS for failures |
 | Edge | CloudFront with AWS WAF |
 | Infrastructure | Terraform |
-| CI/CD | GitHub Actions with OIDC, no stored AWS keys |
+| CI/CD | GitHub Actions with OIDC (no stored AWS keys), approval gate, plan guard, daily drift check |
+| Containers | Docker, Kubernetes (kind) tested on every pull request |
+| Monitoring | CloudWatch dashboard and alarms |
 | AI | Gemini, Gemini Live, LangGraph, tool calling with human confirmation |
 
 ## Layout
@@ -33,7 +35,8 @@ scripts/           Live checks, Gemini key setup
 infra/bootstrap/   Run once by hand: state bucket, GitHub OIDC role, budget alert
 infra/app/         Website, API, database, sign-in, queues, alarms
 docs/              API contract, data model, permissions, setup
-.github/workflows/ CI and the AWS connection check
+k8s/               The API on Kubernetes, tested in CI
+.github/workflows/ Checks, releases and the daily drift check
 ```
 
 ## Start here
@@ -45,6 +48,7 @@ docs/              API contract, data model, permissions, setup
 5. [docs/PHASE-5.md](docs/PHASE-5.md): dashboards and report files.
 6. [docs/PHASE-6.md](docs/PHASE-6.md): AI assistants and voice calls.
 7. [docs/PHASE-7.md](docs/PHASE-7.md): automation.
+8. [docs/PHASE-8.md](docs/PHASE-8.md): releases, Kubernetes test and monitoring.
 
 ## Design documents
 

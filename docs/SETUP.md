@@ -63,26 +63,17 @@ Read the plan before typing `yes`. It should only add resources, never change or
 
 Commit `.terraform.lock.hcl`. Keep `terraform.tfstate` on your computer with a backup; do not commit it.
 
-## 6. Tell GitHub which role to use
+## 6. Connect GitHub
 
-These are identifiers, not secrets:
-
-```bash
-gh variable set AWS_DEPLOY_ROLE_ARN --body "$(terraform output -raw deploy_role_arn)"
-gh variable set AWS_REGION --body "$(terraform output -raw aws_region)"
-```
-
-## 7. Gate check
+After phase 2 is applied too, one script saves the role addresses, creates the `production` environment with your
+approval, and protects `main`:
 
 ```bash
-gh workflow run aws-check.yml
-gh run watch
+scripts/setup-github.sh
 ```
 
-Phase 1 passes when the log shows `assumed-role/adityas-demo-clinic-github-deploy`.
-
-If it says `Not authorized to perform sts:AssumeRoleWithWebIdentity`, the two IDs are the first
-thing to check: compare `terraform output expected_github_subject` with step 3.
+If a workflow says `Not authorized to perform sts:AssumeRoleWithWebIdentity`, the two IDs are the first thing to
+check: compare `terraform output expected_github_subjects` with step 3.
 
 ## Cost
 

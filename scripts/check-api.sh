@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tries the live API the way the website will. Usage: scripts/check-api.sh https://<site>
-# It books one demo visit and cancels it again.
+# It books one demo visit and cancels it again. SKIP_AI=1 leaves out the checks that use Google's free quota.
 set -u
 SITE="${1:?Usage: scripts/check-api.sh https://your-site}"
 SITE="${SITE%/}"
@@ -114,6 +114,7 @@ call GET /automations "$admin"
 [ "$(read_json "len(d) > 0")" = True ] || status="$status, but empty"
 expect 200 "automation log: $(read_json 'len(d)') lines"
 
+if [ -z "${SKIP_AI:-}" ]; then
 echo "AI assistant"
 call GET /assistant ""; expect 401 "no login: refused"
 call GET /assistant "$accountant"; expect 403 "accountant has no assistant"
@@ -138,6 +139,7 @@ call POST "/assistant/calls/$line/tools" "$patient" '{"name":"my_visits"}'; expe
 call POST "/assistant/calls/$line/tools" "$patient" '{"name":"find_patient","arguments":{"name":"Arjun"}}'
 [ "$(read_json '"error" in d["result"]')" = True ] || status="$status, but it looked"
 expect 200 "a call cannot look up other patients"
+fi
 
 echo
 if [ "$failed" = 0 ]; then echo "ALL CHECKS PASSED"; else echo "SOMETHING FAILED"; exit 1; fi

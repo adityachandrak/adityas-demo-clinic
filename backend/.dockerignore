@@ -1,0 +1,4 @@
+dist
+tests
+samples
+**/__pycache__
