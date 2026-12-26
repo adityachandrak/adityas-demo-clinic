@@ -254,11 +254,11 @@ export function Hiring() {
   if (!data) return <Loading problem={problem} retry={load} />;
   return (
     <>
-      <Panel title="Open positions" hint="A new position appears on the public Careers page at once.">
+      <Panel title="Open positions" hint="The clinic's own positions are on the public Careers page.">
         <FormButton
           label="Add a position"
-          save="Publish"
-          hint="Every visitor can see it until the nightly reset."
+          save="Add"
+          hint="In this demo it shows only on this page, until the nightly reset."
           onSave={async (body, token) => {
             await api("POST", "/jobs", { token, body });
             await load();

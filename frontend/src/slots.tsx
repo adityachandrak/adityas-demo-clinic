@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type Slot } from "./api";
 import { clinicHour, dayLabel, message, openDays, time } from "./format";
 
@@ -15,6 +15,7 @@ type Props = {
 export function SlotPicker({ serviceId, doctorId, chosen, onChoose, refresh = 0 }: Props) {
   const [days] = useState(() => openDays(12));
   const [day, setDay] = useState(days[0]!);
+  const untouched = useRef(true);
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [problem, setProblem] = useState("");
 
@@ -26,6 +27,8 @@ export function SlotPicker({ serviceId, doctorId, chosen, onChoose, refresh = 0 
     api<Slot[]>("GET", `/slots?${query}`)
       .then((found) => {
         if (!current) return;
+        // Late in the evening today has nothing left, so start with the next open day.
+        if (!found.length && untouched.current && day === days[0]) return setDay(days[1]!);
         // With "any dentist", one button per time is enough: the first free dentist takes it.
         const byStart = new Map([...found].reverse().map((slot) => [Date.parse(slot.start), slot]));
         setSlots([...byStart.values()].sort((a, b) => Date.parse(a.start) - Date.parse(b.start)));
@@ -34,7 +37,7 @@ export function SlotPicker({ serviceId, doctorId, chosen, onChoose, refresh = 0 
     return () => {
       current = false;
     };
-  }, [day, serviceId, doctorId, refresh]);
+  }, [day, days, serviceId, doctorId, refresh]);
 
   const sessions = [
     ["Morning", slots?.filter((slot) => clinicHour(slot.start) < 16) ?? []],
@@ -52,6 +55,7 @@ export function SlotPicker({ serviceId, doctorId, chosen, onChoose, refresh = 0 
               key={value}
               aria-pressed={value === day}
               onClick={() => {
+                untouched.current = false;
                 setDay(value);
                 onChoose(null);
               }}

@@ -3,17 +3,26 @@
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 
 def text(limit: int):
     return Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=limit)]
 
 
+def sensible(moment: datetime) -> datetime:
+    """Python cannot move the first and last days of its calendar to another time zone."""
+    if not 2000 <= moment.year <= 2100:
+        raise ValueError("use a date between 2000 and 2100")
+    return moment
+
+
+When = Annotated[AwareDatetime, AfterValidator(sensible)]
+# [0-9] and not \d, which would also accept digits of other scripts.
 Id = Annotated[str, StringConstraints(pattern=r"^[0-9A-HJKMNP-TV-Z]{26}$")]
 Email = Annotated[str, StringConstraints(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=254)]
-Phone = Annotated[str, StringConstraints(pattern=r"^\+91[6-9]\d{9}$")]
-Month = Annotated[str, StringConstraints(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")]
+Phone = Annotated[str, StringConstraints(pattern=r"^\+91[6-9][0-9]{9}$")]
+Month = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")]
 Paise = Annotated[int, Field(ge=0, le=100_000_000)]
 Count = Annotated[int, Field(ge=1, le=100_000)]
 Role = Literal["patient", "staff", "accountant", "doctor", "admin"]
@@ -107,12 +116,12 @@ class AppointmentCreate(In):
     patientId: Id | None = None
     doctorId: Id
     serviceId: Id
-    start: AwareDatetime
+    start: When
     notes: text(500) | None = None
 
 
 class AppointmentUpdate(In):
-    start: AwareDatetime | None = None
+    start: When | None = None
     status: Literal["checked_in", "completed", "cancelled", "no_show"] | None = None
 
     @model_validator(mode="after")
@@ -318,8 +327,8 @@ class StaffMember(Out):
 
 class ShiftCreate(In):
     staffId: Id
-    start: AwareDatetime
-    end: AwareDatetime
+    start: When
+    end: When
 
     @model_validator(mode="after")
     def sensible(self):

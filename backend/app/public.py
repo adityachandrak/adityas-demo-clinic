@@ -4,10 +4,11 @@ import os
 from datetime import date, timedelta
 
 import boto3
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query
 
 import db
 import schemas as s
+from auth import signed_in
 from events import announce
 from schedule import DAYS_AHEAD, lock_keys, openings
 
@@ -55,14 +56,19 @@ def send_contact_message(body: s.ContactMessage):
 
 
 @router.get("/jobs", response_model=list[s.Job])
-def list_jobs():
-    return db.query("JOBS", "open#", index=True, newest=True)
+def list_jobs(x_clinic_token: str = Header(default="", max_length=4096)):
+    """The public page shows the clinic's own positions. What a visitor adds with the demo admin login
+    is shown only inside the admin dashboard, so nobody can write on the public website."""
+    ours = db.query("JOBS", "open#", index=True, newest=True)
+    if x_clinic_token and signed_in(x_clinic_token).is_a("admin"):
+        return db.query("JOBS", "visitor#", index=True, newest=True, limit=20) + ours
+    return ours
 
 
 @router.post("/jobs/{jobId}/applications", status_code=202)
 def apply(jobId: s.Id, body: s.ApplicationCreate):
     job = db.get(f"JOB#{jobId}")
-    if not job or job["status"] != "open":
+    if not job or job["status"] != "open" or not job["GSI1SK"].startswith("open#"):
         raise HTTPException(404, "This position is closed.")
     # Anyone can open the demo admin login, so a visitor's real contact details are masked before saving.
     box, domain = body.email.split("@")
@@ -84,4 +90,4 @@ def demo_session(body: s.DemoSessionCreate):
     return {"token": result["IdToken"], "expiresAt": db.now() + timedelta(seconds=result["ExpiresIn"])}
 
 
-MonthQuery = Query(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+MonthQuery = Query(default=None, pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")

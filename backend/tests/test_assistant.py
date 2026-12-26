@@ -53,6 +53,10 @@ class Assistant(t.Clinic):
         super().setUpClass()
         boto3.client("ssm").put_parameter(Name="/clinic/key", Type="SecureString", Value="not-a-real-key")
         gemini._read = 0.0
+        # One visitor asks everything here. The share per visitor has its own test.
+        share = mock.patch.object(assistant, "MESSAGES_PER_VISITOR", 1000)
+        share.start()
+        cls.addClassCleanup(share.stop)
 
     def ask(self, role, text, *script, status=200, chat=None):
         google = Google(*script)
@@ -223,6 +227,13 @@ class Assistant(t.Clinic):
             self.ask("patient", "Hi", status=429)
         for text in ("", "x" * 1001):
             self.ask("patient", text, status=400)
+
+    def test_each_visitor_has_a_share(self):
+        def ask(source):
+            with mock.patch.object(gemini, "post", Google(say("Hello."))):
+                return call("POST", "/api/assistant/messages", {"text": "Hi"}, self.tokens["patient"], source)
+        with mock.patch.object(assistant, "MESSAGES_PER_VISITOR", 1):
+            self.assertEqual([ask("49.36.0.2")[0], ask("49.36.0.2")[0], ask("49.36.0.3")[0]], [200, 429, 200])
 
     def test_region_and_switch(self):
         path, token = "/api/assistant", self.tokens["patient"]

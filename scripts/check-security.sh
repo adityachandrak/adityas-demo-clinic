@@ -1,0 +1,108 @@
+#!/bin/bash
+# Tries simple attacks on the live demo and expects every one to fail. Usage: scripts/check-security.sh https://<site>
+# Needs the project's AWS login, to look up addresses. It leaves one fictional job in the admin dashboard until the nightly reset.
+set -u
+SITE="${1:?Usage: scripts/check-security.sh https://your-site}"
+SITE="${SITE%/}"
+HOST="${SITE#https://}"
+REPORTS="https://adityas-demo-clinic-reports-ap-south-1.s3.ap-south-1.amazonaws.com"
+cd "$(dirname "$0")/.." || exit 1
+BUCKET="$(terraform -chdir=infra/app output -raw site_bucket)" || exit 1
+DIRECT="$(terraform -chdir=infra/app output -raw api_direct_url)" || exit 1
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+failed=0
+
+result() { # result 0|1 LABEL
+  if [ "$1" = 0 ]; then echo "  OK    $2"; else echo "  FAIL  $2"; failed=1; fi
+}
+get() { curl -s -o "$WORK/body" -D "$WORK/head" -w '%{http_code}' --max-time 30 "$@"; }
+# refused LABEL WANTED curl-arguments...
+refused() {
+  local label="$1" wanted="$2" status
+  shift 2
+  status="$(get "$@")"
+  [[ " $wanted " == *" $status "* ]]; result $? "$label ($status)"
+}
+header() { grep -iEq "^$1: *$2" "$WORK/head"; result $? "header $1"; }
+# api METHOD PATH TOKEN JSON
+api() {
+  get -X "$1" "$SITE/api$2" -H "x-clinic-token: $3" -H 'content-type: application/json' --data-raw "$4" \
+    -H "x-amz-content-sha256: $(printf '%s' "$4" | shasum -a 256 | cut -d' ' -f1)"
+}
+field() { python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['$1'])" "$WORK/body" 2>/dev/null; }
+
+echo "Connection and browser rules"
+refused "plain http is sent to https" 301 "http://$HOST/"
+get "$SITE/" > /dev/null
+header strict-transport-security 'max-age=[0-9]{7,}'
+header x-content-type-options nosniff
+header x-frame-options SAMEORIGIN
+header referrer-policy strict-origin
+for page in index careers app; do
+  get "$SITE/$page.html" > /dev/null
+  tr '\n' ' ' < "$WORK/body" | grep -q "default-src 'none'; script-src 'self'; style-src 'self'" &&
+    ! grep -Eq "unsafe-inline|unsafe-eval" "$WORK/body"
+  result $? "$page.html runs only our own scripts"
+done
+
+echo "Doors that must stay closed"
+refused "website storage, opened directly" 403 "https://$BUCKET.s3.ap-south-1.amazonaws.com/index.html"
+refused "report storage, opened directly" 403 "$REPORTS/samples/xray.pdf"
+refused "list of stored reports" 403 "$REPORTS/?list-type=2"
+refused "API function, around CloudFront" 403 "${DIRECT%/}/api/health"
+for path in .env .git/config package.json api/openapi.json api/docs; do
+  refused "/$path" "403 404" "$SITE/$path"
+done
+
+echo "What the website's files give away"
+: > "$WORK/all"
+for page in index careers app; do
+  curl -s --max-time 30 "$SITE/$page.html" | grep -oE '/assets/[A-Za-z0-9_.-]+\.js' >> "$WORK/all"
+done
+sort -u "$WORK/all" > "$WORK/files"
+[ -s "$WORK/files" ]; result $? "found the scripts: $(wc -l < "$WORK/files" | tr -d ' ')"
+leaks=0
+while read -r file; do
+  curl -s --max-time 30 "$SITE$file" | grep -Eq 'AIza[0-9A-Za-z_-]{30}|AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY|Demo-[0-9a-f]{8}-' && leaks=1
+done < "$WORK/files"
+result "$leaks" "no key or password in any script"
+refused "no source map" 403 "$SITE$(head -1 "$WORK/files").map"
+
+echo "Forged and borrowed logins"
+part() { printf '%s' "$1" | base64 | tr '+/' '-_' | tr -d '=\n'; }
+api POST /demo-session "" '{"role":"patient"}' > /dev/null
+patient="$(field token)"
+api POST /demo-session "" '{"role":"admin"}' > /dev/null
+admin="$(field token)"
+[ -n "$patient" ] && [ -n "$admin" ]; result $? "two demo logins to try with"
+IFS=. read -r first second third <<< "$patient"
+claims="$(python3 -c '
+import base64, json, sys
+data = json.loads(base64.urlsafe_b64decode(sys.argv[1] + "=="))
+print(json.dumps({**data, "cognito:groups": ["admin"]}))' "$second")"
+kid="$(python3 -c 'import base64, json, sys; print(json.loads(base64.urlsafe_b64decode(sys.argv[1] + "=="))["kid"])' "$first")"
+today="$(TZ=Asia/Kolkata date +%F)"
+refused "patient login changed to admin" 401 "$SITE/api/audit?date=$today" -H "x-clinic-token: $first.$(part "$claims").$third"
+unsigned="$(part "{\"alg\":\"none\",\"kid\":\"$kid\"}")"
+refused "login without a signature" 401 "$SITE/api/audit?date=$today" \
+  -H "x-clinic-token: $unsigned.$(part "$claims")."
+refused "real patient login on an admin page" 403 "$SITE/api/audit?date=$today" -H "x-clinic-token: $patient"
+get "$SITE/api/services" -H 'origin: https://evil.example' > /dev/null
+! grep -iq '^access-control-allow-origin' "$WORK/head"; result $? "other websites cannot read the API"
+grep -iq '^cache-control: *no-store' "$WORK/head"; result $? "API answers are never stored"
+
+echo "Hostile input"
+status="$(api POST /appointments "$patient" '{"doctorId":"00000000000000000000000000","serviceId":"00000000000000000000000000","start":"9999-12-31T23:59:59Z"}')"
+[ "$status" = 400 ]; result $? "a date in the year 9999 ($status)"
+status="$(api POST /contact "" '{"name":')"
+[ "$status" = 400 ]; result $? "broken JSON ($status)"
+status="$(api POST /appointments "$patient" '{"patientId":{"$ne":1},"isAdmin":true}')"
+[ "$status" = 400 ]; result $? "database tricks and unknown fields ($status)"
+title="Security check $(date +%s)"
+status="$(api POST /jobs "$admin" "{\"title\":\"$title\",\"description\":\"Sample listing.\"}")"
+get "$SITE/api/jobs" > /dev/null
+[ "$status" = 201 ] && ! grep -q "$title" "$WORK/body"; result $? "a visitor cannot write on the public website"
+
+echo
+if [ "$failed" = 0 ]; then echo "ALL ATTACKS FAILED, AS THEY SHOULD"; else echo "SOMETHING IS OPEN"; exit 1; fi

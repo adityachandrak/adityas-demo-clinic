@@ -498,10 +498,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Open positions */
+        /** Open positions. With an admin login, also the ones that visitors added */
         get: operations["listJobs"];
         put?: never;
-        /** Publish a position */
+        /** Add a position, shown only in the admin dashboard of this demo */
         post: operations["createJob"];
         delete?: never;
         options?: never;

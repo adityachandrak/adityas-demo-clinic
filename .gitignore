@@ -16,10 +16,12 @@
 __pycache__/
 .venv/
 .pytest_cache/
+.hypothesis/
 
 # Node
 node_modules/
 dist/
+e2e/results/
 
 # macOS
 .DS_Store

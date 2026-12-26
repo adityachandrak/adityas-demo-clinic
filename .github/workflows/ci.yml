@@ -82,6 +82,43 @@ jobs:
           persist-credentials: false
       - run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --no-banner
 
+  # Known holes in our libraries, weak spots in these workflows, and thousands of odd requests.
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pipx run --spec pip-audit==2.10.1 pip-audit -r backend/requirements.txt --no-deps --disable-pip
+      - run: pipx run --spec zizmor==1.33.1 zizmor --offline --min-severity medium .github
+      - run: python3 -m pip install --quiet -r backend/requirements-fuzz.txt
+      - run: python3 backend/tests/fuzz.py 40
+
+  # A real browser uses the whole clinic, on a desktop and a phone screen, and checks every page for accessibility.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python3 -m pip install --quiet -r backend/requirements-dev.txt
+      - run: npm --prefix frontend ci && npm --prefix frontend run build
+      - run: npm --prefix e2e ci
+      - run: npx playwright install --with-deps --only-shell chromium
+        working-directory: e2e
+      - run: npm --prefix e2e test
+
   # The API must also run on plain Kubernetes, in a cluster that lives for about two minutes.
   kubernetes:
     runs-on: ubuntu-latest

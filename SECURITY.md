@@ -1,0 +1,34 @@
+# Security
+
+## Report a problem
+
+Use **Security > Report a vulnerability** on this repository. It reaches the owner privately. Please do not open a
+public issue, and please test gently: this is a small demo that others are using.
+
+Everything in the demo is fictional. If you find real personal details in it, please report that too.
+
+## What could go wrong, and what stops it
+
+| Threat | Control | Tested by |
+| --- | --- | --- |
+| Someone changes their role in the login token | Signature, issuer, audience, expiry and type are checked on every request | `test_security.py`, `check-security.sh` |
+| A patient opens another patient's record | Ownership check; the answer is 404, so it does not confirm the record exists | `test_api.py`, `check-api.sh` |
+| A visitor writes on the public website | Jobs added in the demo stay inside the admin dashboard | `test_security.py`, `clinic.spec.js`, `check-security.sh` |
+| One visitor uses up the demo or the free AI | A daily share for each visitor, and a daily cap for everyone | `test_security.py`, `test_assistant.py` |
+| A flood of requests costs money | Hard database capacity, and a breaker that switches the API off before the free compute ends | `scripts/breaker.sh test` |
+| The AI is talked into something | It has the user's own rights, changes nothing itself, and a person confirms every change | `test_assistant.py` |
+| Script injected into a page | React escapes text; a strict content policy allows only our own files | `check-security.sh` |
+| Going around CloudFront | Storage is private and the API accepts only signed CloudFront requests | `check-security.sh` |
+| A harmful file is uploaded | Type and size fixed in advance, first bytes checked, nobody can open it, deleted within two days | `test_api.py`, `check-api.sh` |
+| A stolen cloud key | None exists: GitHub gets access for an hour at most, and releases wait for approval | [PHASE-8.md](docs/PHASE-8.md) |
+| A key is committed by mistake | gitleaks on every pull request, and GitHub blocks the push | CI |
+| A library or workflow has a known hole | npm audit, pip-audit, zizmor, CodeQL, Dependabot with a week's wait | CI |
+
+## Known limits
+
+- **Demo logins are public on purpose.** Anyone can be the demo admin, so visitors can see and change each other's
+  fictional entries until the nightly reset. A real clinic would need personal logins with a second factor.
+- **Older TLS versions** cannot be refused on a shared `cloudfront.net` address. That needs an own domain.
+- **The daily share** follows the network address, so people behind one shared address also share it.
+- **After the breaker trips**, bookings and logins stop until the owner switches the API on again. The pages stay up.
+- This is a portfolio demo. It has not been audited for real medical data and must not hold any.

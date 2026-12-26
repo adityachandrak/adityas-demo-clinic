@@ -99,9 +99,11 @@ function Services({ services, onBook }: { services: Service[]; onBook: (id: stri
             <li className="glass solid" key={service.id}>
               <h3>{service.name}</h3>
               <p>{ABOUT[service.name] ?? service.category}</p>
-              <button onClick={() => onBook(service.id)} aria-label={`Book ${service.name}`}>
+              <button onClick={() => onBook(service.id)}>
                 <b>{rupees(service.startingPricePaise)}</b>
-                <span>Book</span>
+                <span>
+                  Book<span className="off-screen"> {service.name}</span>
+                </span>
               </button>
             </li>
           ))}

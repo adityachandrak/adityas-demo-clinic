@@ -25,12 +25,12 @@ Keys: `PK`, `SK`. One index, `GSI1` (`GSI1PK`, `GSI1SK`). Expiry attribute: `ttl
 | Staff member | `STAFF#<id>` | `PROFILE` | `STAFF` | `<name>#<id>` |
 | Shift | `STAFF#<id>` | `SHIFT#<date>` | `ROSTER#<date>` | `<staff id>` |
 | Leave request | `STAFF#<id>` | `LEAVE#<id>` | `LEAVES` | `<id>` |
-| Job | `JOB#<id>` | `META` | `JOBS` | `<status>#<id>` |
+| Job | `JOB#<id>` | `META` | `JOBS` | `open#<id>`, or `visitor#<id>` if added in the demo |
 | Application | `JOB#<id>` | `APP#<id>` | | |
 | Contact message | `CONTACT#<date>` | `<id>` | | |
 | Report | `PATIENT#<id>` | `REPORT#<time>#<id>` | | |
 | Upload in progress | `PATIENT#<id>` | `UPLOAD#<id>` | | |
-| Uploads, AI messages, AI calls today | `COUNT#<date>` | `UPLOADS`, `MESSAGES`, `CALLS`, `MORNINGS` | | |
+| Uploads, AI messages, AI calls today | `COUNT#<date>` | `UPLOADS`, `MESSAGES`, `CALLS`, `MORNINGS`; for one visitor `CHANGES#<code>`, `OWN-MESSAGES#<code>`, `OWN-CALLS#<code>` | | |
 | Message to a patient | `PATIENT#<id>` | `MSG#<time>#<id>` | | |
 | Automation log | `FEED#<date>` | `<time>#<id>` | | |
 | Event already handled | `DONE#<key>` | `META` | | |

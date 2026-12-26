@@ -36,7 +36,8 @@ rules='{"name": "main", "target": "branch", "enforcement": "active",
    "require_code_owner_review": false, "require_last_push_approval": false, "required_review_thread_resolution": false}},
   {"type": "required_status_checks", "parameters": {"strict_required_status_checks_policy": false,
    "required_status_checks": [{"context": "terraform"}, {"context": "backend"}, {"context": "frontend"},
-    {"context": "api-contract"}, {"context": "secret-scan"}, {"context": "kubernetes"}]}}]}'
+    {"context": "api-contract"}, {"context": "secret-scan"}, {"context": "kubernetes"},
+    {"context": "security"}, {"context": "browser"}]}}]}'
 id="$(gh api "repos/$REPO/rulesets" --jq '.[] | select(.name == "main") | .id')"
 if [ -n "$id" ]; then
   printf '%s' "$rules" | gh api -X PUT "repos/$REPO/rulesets/$id" --input - > /dev/null
@@ -44,5 +45,16 @@ else
   printf '%s' "$rules" | gh api -X POST "repos/$REPO/rulesets" --input - > /dev/null
 fi
 say "main changes only through a pull request with green checks"
+
+gh api -X PATCH "repos/$REPO" --input - > /dev/null <<JSON
+{"security_and_analysis": {"secret_scanning": {"status": "enabled"}, "secret_scanning_push_protection": {"status": "enabled"}}}
+JSON
+gh api -X PUT "repos/$REPO/vulnerability-alerts" > /dev/null
+gh api -X PUT "repos/$REPO/automated-security-fixes" > /dev/null
+gh api -X PUT "repos/$REPO/private-vulnerability-reporting" > /dev/null
+say "GitHub blocks pushed keys, warns about library holes and takes private reports"
+
+gh api -X PATCH "repos/$REPO/code-scanning/default-setup" -f state=configured > /dev/null
+say "CodeQL reads all code for security mistakes"
 echo
 echo "GITHUB IS READY"
