@@ -84,8 +84,9 @@ print(json.dumps({**data, "cognito:groups": ["admin"]}))' "$second")"
 kid="$(python3 -c 'import base64, json, sys; print(json.loads(base64.urlsafe_b64decode(sys.argv[1] + "=="))["kid"])' "$first")"
 today="$(TZ=Asia/Kolkata date +%F)"
 refused "patient login changed to admin" 401 "$SITE/api/audit?date=$today" -H "x-clinic-token: $first.$(part "$claims").$third"
+unsigned="$(part "{\"alg\":\"none\",\"kid\":\"$kid\"}")"
 refused "login without a signature" 401 "$SITE/api/audit?date=$today" \
-  -H "x-clinic-token: $(part "{\"alg\":\"none\",\"kid\":\"$kid\"}").$(part "$claims")."
+  -H "x-clinic-token: $unsigned.$(part "$claims")."
 refused "real patient login on an admin page" 403 "$SITE/api/audit?date=$today" -H "x-clinic-token: $patient"
 get "$SITE/api/services" -H 'origin: https://evil.example' > /dev/null
 ! grep -iq '^access-control-allow-origin' "$WORK/head"; result $? "other websites cannot read the API"
