@@ -8,6 +8,9 @@ data "archive_file" "api" {
   source_dir  = "${path.module}/../../backend/dist"
   output_path = "${path.module}/.build/api.zip"
   excludes    = ["**/__pycache__/**", "**/.DS_Store"]
+
+  # The same bytes on a Mac and on GitHub, so moving between them never looks like a change.
+  output_file_mode = "0644"
 }
 
 data "aws_iam_policy_document" "lambda_trust" {

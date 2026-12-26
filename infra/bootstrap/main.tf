@@ -5,7 +5,7 @@ locals {
 
   # Repositories created after 15 July 2026 send this immutable subject, with
   # numeric IDs. A deleted and re-registered name can therefore never match.
-  github_subject = "repo:${var.github_owner}@${var.github_owner_id}/${var.github_repo}@${var.github_repo_id}:ref:refs/heads/main"
+  github_repository = "${var.github_owner}@${var.github_owner_id}/${var.github_repo}@${var.github_repo_id}"
 
   oidc_provider_arn = (
     var.create_github_oidc_provider
@@ -140,7 +140,22 @@ data "aws_iam_openid_connect_provider" "github" {
   url   = "https://token.actions.githubusercontent.com"
 }
 
+# Two roles. A release waits for approval in the "production" environment and may only replace code.
+# The other role only looks, for plans and the daily comparison, and runs without approval.
+locals {
+  github_roles = {
+    deploy = "repo:${local.github_repository}:environment:production"
+    read   = "repo:${local.github_repository}:ref:refs/heads/main"
+  }
+
+  account   = data.aws_caller_identity.current.account_id
+  functions = "arn:aws:lambda:${var.aws_region}:${local.account}:function:${var.project}-*"
+  site      = "arn:aws:s3:::${var.project}-site-${local.account}"
+}
+
 data "aws_iam_policy_document" "github_trust" {
+  for_each = local.github_roles
+
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
 
@@ -155,11 +170,11 @@ data "aws_iam_policy_document" "github_trust" {
       values   = ["sts.amazonaws.com"]
     }
 
-    # Exact match: only the main branch of this one repository.
+    # Exact match: this one repository, and either the approved environment or the main branch.
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = [local.github_subject]
+      values   = [each.value]
     }
   }
 }
@@ -167,11 +182,17 @@ data "aws_iam_policy_document" "github_trust" {
 resource "aws_iam_role" "github_deploy" {
   name                 = "${var.project}-github-deploy"
   description          = "Assumed by GitHub Actions on the main branch"
-  assume_role_policy   = data.aws_iam_policy_document.github_trust.json
+  assume_role_policy   = data.aws_iam_policy_document.github_trust["deploy"].json
   max_session_duration = 3600
 }
 
-# Phase 1 grants remote state access only. Phase 2 adds each service as it is built.
+resource "aws_iam_role" "github_read" {
+  name                 = "${var.project}-github-read"
+  description          = "Lets GitHub Actions compare AWS with the code. It cannot change anything."
+  assume_role_policy   = data.aws_iam_policy_document.github_trust["read"].json
+  max_session_duration = 3600
+}
+
 data "aws_iam_policy_document" "github_state" {
   statement {
     actions   = ["s3:ListBucket"]
@@ -194,4 +215,123 @@ resource "aws_iam_role_policy" "github_state" {
   name   = "terraform-state"
   role   = aws_iam_role.github_deploy.id
   policy = data.aws_iam_policy_document.github_state.json
+}
+
+# A release changes the website's files and the functions' code. No permissions, no database, no sign-in.
+data "aws_iam_policy_document" "github_release" {
+  statement {
+    actions   = ["lambda:Get*", "lambda:List*", "lambda:UpdateFunctionCode"]
+    resources = [local.functions]
+  }
+
+  statement {
+    actions   = ["s3:ListBucket", "s3:GetBucketLocation"]
+    resources = [local.site]
+  }
+
+  statement {
+    actions = [
+      "s3:GetObject", "s3:GetObjectTagging", "s3:GetObjectAttributes",
+      "s3:PutObject", "s3:PutObjectTagging", "s3:DeleteObject",
+    ]
+    resources = ["${local.site}/*"]
+  }
+
+  # Terraform looks up AWS's own ready-made CloudFront policies by name.
+  statement {
+    actions   = ["cloudfront:Get*", "cloudfront:List*"]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role_policy" "github_release" {
+  name   = "release"
+  role   = aws_iam_role.github_deploy.id
+  policy = data.aws_iam_policy_document.github_release.json
+}
+
+# Settings of this project only. No visitor data, no files, and not the Gemini key.
+data "aws_iam_policy_document" "github_read" {
+  statement {
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.state.arn]
+  }
+
+  statement {
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.state.arn}/app/*"]
+  }
+
+  statement {
+    actions   = ["lambda:Get*", "lambda:List*"]
+    resources = [local.functions]
+  }
+
+  statement {
+    actions = [
+      "s3:ListBucket", "s3:GetBucket*", "s3:GetLifecycleConfiguration", "s3:GetEncryptionConfiguration",
+      "s3:GetReplicationConfiguration", "s3:GetAccelerateConfiguration", "s3:ListTagsForResource",
+    ]
+    resources = [local.site, "arn:aws:s3:::${var.project}-reports-${var.aws_region}"]
+  }
+
+  statement {
+    actions = ["s3:GetObject", "s3:GetObjectTagging", "s3:GetObjectAttributes"]
+    resources = [
+      "${local.site}/*",
+      "arn:aws:s3:::${var.project}-reports-${var.aws_region}/samples/*",
+    ]
+  }
+
+  statement {
+    actions   = ["dynamodb:Describe*", "dynamodb:ListTagsOfResource", "dynamodb:GetResourcePolicy"]
+    resources = ["arn:aws:dynamodb:${var.aws_region}:${local.account}:table/${var.project}-*"]
+  }
+
+  statement {
+    actions = [
+      "iam:GetRole", "iam:GetRolePolicy", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:ListRoleTags",
+    ]
+    resources = ["arn:aws:iam::${local.account}:role/${var.project}-*"]
+  }
+
+  statement {
+    actions   = ["events:DescribeRule", "events:ListTargetsByRule", "events:ListTagsForResource"]
+    resources = ["arn:aws:events:${var.aws_region}:${local.account}:rule/${var.project}-*"]
+  }
+
+  statement {
+    actions   = ["sqs:GetQueueAttributes", "sqs:GetQueueUrl", "sqs:ListQueueTags"]
+    resources = ["arn:aws:sqs:${var.aws_region}:${local.account}:${var.project}-*"]
+  }
+
+  statement {
+    actions   = ["sns:GetTopicAttributes", "sns:GetSubscriptionAttributes", "sns:ListTagsForResource"]
+    resources = ["arn:aws:sns:${var.aws_region}:${local.account}:${var.project}-*"]
+  }
+
+  # Descriptions of the sign-in settings. Listing or reading users is not included.
+  statement {
+    actions = [
+      "cognito-idp:DescribeUserPool", "cognito-idp:DescribeUserPoolClient", "cognito-idp:GetUserPoolMfaConfig",
+      "cognito-idp:GetGroup", "cognito-idp:ListTagsForResource",
+    ]
+    resources = ["arn:aws:cognito-idp:${var.aws_region}:${local.account}:userpool/*"]
+  }
+
+  # These services do not support narrower permissions for looking.
+  statement {
+    actions = [
+      "cloudfront:Get*", "cloudfront:List*", "cloudfront:DescribeFunction",
+      "cloudwatch:DescribeAlarms", "cloudwatch:GetDashboard", "cloudwatch:ListTagsForResource",
+      "logs:DescribeLogGroups", "logs:ListTagsForResource",
+    ]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role_policy" "github_read" {
+  name   = "read"
+  role   = aws_iam_role.github_read.id
+  policy = data.aws_iam_policy_document.github_read.json
 }

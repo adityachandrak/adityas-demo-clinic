@@ -1,0 +1,96 @@
+name: Deploy
+
+# Every merge to main: all checks, then a plan, then a person's approval, then live, then live checks.
+# To go back: Actions > Deploy > Run workflow, with the commit to return to.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: An earlier commit of main to put live again
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  COMMIT: ${{ inputs.commit || github.sha }}
+  TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+
+jobs:
+  ci:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/ci.yml
+
+  plan:
+    needs: ci
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.ci.result == 'success' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      verdict: ${{ steps.guard.outputs.verdict }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Use the chosen commit, only if it is part of main
+        run: |
+          git merge-base --is-ancestor "$COMMIT" "$GITHUB_SHA"
+          git checkout --quiet --detach "$COMMIT"
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_READ_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      - uses: ./.github/actions/build
+        with:
+          state-bucket: ${{ vars.STATE_BUCKET }}
+      - name: Plan, and list what would change
+        id: guard
+        run: |
+          terraform -chdir=infra/app plan -input=false -refresh=false -lock=false -out=release.tfplan > /dev/null
+          terraform -chdir=infra/app show -json release.tfplan | python3 scripts/plan-guard.py
+
+  deploy:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.verdict == 'deploy' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    environment: production # Waits here for approval.
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.COMMIT }}
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      - uses: ./.github/actions/build
+        with:
+          state-bucket: ${{ vars.STATE_BUCKET }}
+      # Planned again, because the live site may have changed while this waited for approval.
+      - name: Release
+        run: |
+          terraform -chdir=infra/app plan -input=false -refresh=false -out=release.tfplan > /dev/null
+          terraform -chdir=infra/app show -json release.tfplan | python3 scripts/plan-guard.py
+          terraform -chdir=infra/app apply -input=false -no-color release.tfplan
+      - name: Check the live site
+        env:
+          SKIP_AI: "1" # Keeps Google's small free quota for visitors.
+        run: |
+          site="$(terraform -chdir=infra/app output -raw site_url)"
+          scripts/check-site.sh "$site"
+          scripts/check-api.sh "$site"
