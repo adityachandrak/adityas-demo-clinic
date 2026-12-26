@@ -335,3 +335,10 @@ resource "aws_iam_role_policy" "github_read" {
   role   = aws_iam_role.github_read.id
   policy = data.aws_iam_policy_document.github_read.json
 }
+
+# Terraform looks at the database and other settings again before a release, so this role may look at them too.
+resource "aws_iam_role_policy" "github_release_look" {
+  name   = "look"
+  role   = aws_iam_role.github_deploy.id
+  policy = data.aws_iam_policy_document.github_read.json
+}
