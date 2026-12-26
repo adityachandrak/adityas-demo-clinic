@@ -81,7 +81,7 @@ function Page({ camera, children }: { camera?: number; children: ReactNode }) {
       <main>{children}</main>
       <footer className="band">
         <div className="in glass solid">
-          Portfolio demo by Aditya Kumar. Not a real clinic. The address, team, patients and prices are
+          Portfolio demo by Aditya Kumar, released by GitHub Actions. Not a real clinic. The address, team, patients and prices are
           fictional.
         </div>
       </footer>
