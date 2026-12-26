@@ -10,6 +10,7 @@ const LINKS = [
   ["/#questions", "Questions"],
   ["/#visit", "Visit"],
   ["/careers.html", "Careers"],
+  ["/about.html", "How it works"],
   ["/app.html", "Demo login"],
 ] as const;
 

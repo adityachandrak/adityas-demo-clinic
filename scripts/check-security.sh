@@ -39,7 +39,7 @@ header strict-transport-security 'max-age=[0-9]{7,}'
 header x-content-type-options nosniff
 header x-frame-options SAMEORIGIN
 header referrer-policy strict-origin
-for page in index careers app; do
+for page in index careers app about; do
   get "$SITE/$page.html" > /dev/null
   tr '\n' ' ' < "$WORK/body" | grep -q "default-src 'none'; script-src 'self'; style-src 'self'" &&
     ! grep -Eq "unsafe-inline|unsafe-eval" "$WORK/body"
@@ -57,7 +57,7 @@ done
 
 echo "What the website's files give away"
 : > "$WORK/all"
-for page in index careers app; do
+for page in index careers app about; do
   curl -s --max-time 30 "$SITE/$page.html" | grep -oE '/assets/[A-Za-z0-9_.-]+\.js' >> "$WORK/all"
 done
 sort -u "$WORK/all" > "$WORK/files"
