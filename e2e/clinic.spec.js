@@ -109,11 +109,14 @@ for (const [role, names] of Object.entries(SCREENS)) {
   });
 }
 
-test("the login and careers pages are accessible", async ({ page }) => {
+test("the login, careers and about pages are accessible", async ({ page }) => {
   await page.goto("/app.html");
   await expect(page.getByRole("heading", { name: "Choose a demo login" })).toBeVisible();
   await accessible(page);
   await page.goto("/careers.html");
   await expect(page.getByText("Dental assistant").first()).toBeVisible();
+  await accessible(page);
+  await page.goto("/about.html");
+  await expect(page.getByText(/answered in \d+ ms/)).toBeVisible();
   await accessible(page);
 });

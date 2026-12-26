@@ -1,15 +1,54 @@
 # Aditya's Demo Clinic
 
-A full dental clinic platform: public website, patient, staff and doctor dashboards,
-AI assistants, and automation, running serverless on AWS.
+A dental clinic platform on AWS: a public website with real booking, five role dashboards, an AI that chats and
+answers voice calls, automation, and releases that test and attack themselves.
 
-> Portfolio demo by Aditya Kumar. Not a real clinic. All people, prices and records are fictional.
+**[Open the live demo](https://d1p1k1aaguoxki.cloudfront.net)** · [How it works](https://d1p1k1aaguoxki.cloudfront.net/about.html) · [Security](SECURITY.md)
 
-## Status
+[![The website: a 3D clinic behind glass cards](docs/images/home.jpg)](https://d1p1k1aaguoxki.cloudfront.net)
 
-Phase 9 of 10: the website books real slots, five demo logins open full dashboards, an AI assistant chats and
-answers voice calls, automation does the routine work, every merge is tested, approved and
-released by GitHub, and attacks on the live site are part of the tests.
+> Portfolio project by Aditya Kumar. Not a real clinic. All people, prices and records are fictional.
+
+## Try it in two minutes
+
+1. [Book a visit](https://d1p1k1aaguoxki.cloudfront.net/#book). The slot is really reserved in the database.
+2. [Open the patient demo](https://d1p1k1aaguoxki.cloudfront.net/app.html), one click and no password. The confirmation is under Messages.
+3. In AI assistant, chat or start a call, in Hindi or English. It books only after you press Confirm.
+4. Switch to front desk, doctor, accountant or admin and see the same clinic from their side.
+
+| Admin | Dentist |
+| --- | --- |
+| ![Income, expenses and top treatments](docs/images/admin.jpg) | ![Dental chart and notes](docs/images/record.jpg) |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  visitor([Browser]) --> edge[CloudFront and WAF]
+  edge --> site[(S3 website)]
+  edge --> api[Lambda API, FastAPI]
+  api --> auth[Cognito]
+  api --> data[(DynamoDB)]
+  api --> files[(S3 reports)]
+  api <--> ai[Gemini chat]
+  visitor <-. voice, with a one-time pass .-> live[Gemini Live]
+  api -- events --> bus[EventBridge]
+  bus --> worker[Lambda worker]
+  worker --> data
+  worker --> mail[SNS email to the owner]
+  github[GitHub Actions] -. tested, approved release .-> edge
+```
+
+## Decisions, and what they cost
+
+| Decision | Why | The price |
+| --- | --- | --- |
+| Serverless | A demo is idle most of the day; Lambda bills only while it works | A slower first request |
+| One DynamoDB table | Each screen is one or two reads, and a booking is one transaction | New kinds of questions need a new index |
+| Kubernetes only in CI | A cluster on AWS bills by the hour; the API still runs in a real one on every pull request | It shows the skill, not production traffic |
+| The AI only proposes | A language model can be talked into things, so a person confirms every change | One more click |
+| Two GitHub roles, no stored key | The release role can replace code and nothing else, after approval | Infrastructure changes are applied by hand |
+| Cost breaker | A flood of requests would otherwise be paid by one person | The API can go dark for a day |
 
 ## Stack
 
@@ -37,12 +76,12 @@ e2e/               Browser and accessibility tests
 scripts/           Live checks, live attacks, cost breaker, Gemini key setup
 infra/bootstrap/   Run once by hand: state bucket, GitHub OIDC role, budget alert
 infra/app/         Website, API, database, sign-in, queues, alarms
-docs/              API contract, data model, permissions, setup
+docs/              API contract, data model, permissions, phase notes
 k8s/               The API on Kubernetes, tested in CI
 .github/workflows/ Checks, releases and the daily drift check
 ```
 
-## Start here
+## Build it yourself
 
 1. [docs/SETUP.md](docs/SETUP.md): connect GitHub and AWS.
 2. [docs/PHASE-2.md](docs/PHASE-2.md): put the site and API online.
@@ -53,6 +92,7 @@ k8s/               The API on Kubernetes, tested in CI
 7. [docs/PHASE-7.md](docs/PHASE-7.md): automation.
 8. [docs/PHASE-8.md](docs/PHASE-8.md): releases, Kubernetes test and monitoring.
 9. [docs/PHASE-9.md](docs/PHASE-9.md): testing and security.
+10. [docs/PHASE-10.md](docs/PHASE-10.md): presenting it.
 
 ## Design documents
 
@@ -62,3 +102,8 @@ k8s/               The API on Kubernetes, tested in CI
 - [Security: threats, controls and how to report a problem](SECURITY.md)
 
 The assistant's region check uses [IP Geolocation by DB-IP](https://db-ip.com) (CC BY 4.0).
+
+## How it was built
+
+Designed, deployed and operated by Aditya Kumar, with AI coding tools as help. It is a demo: before real patients it
+would need personal logins with a second factor, backups, a paid AI plan, legal advice and an independent audit.

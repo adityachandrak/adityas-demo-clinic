@@ -29,7 +29,7 @@ const place = (service: Service) => (ORDER.indexOf(service.name) + ORDER.length 
 const QUESTIONS = [
   [
     "Is this a real clinic?",
-    "No. It is a working demo built by Aditya Kumar. The team, patients, prices and address are fictional.",
+    "No. It is a working demo built by Aditya Kumar, and How it works shows what is behind it. The team, patients, prices and address are fictional.",
   ],
   [
     "What happens when I book?",

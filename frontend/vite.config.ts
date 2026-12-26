@@ -20,6 +20,6 @@ export default defineConfig({
     target: "es2022",
     assetsInlineLimit: 0,
     chunkSizeWarningLimit: 700,
-    rollupOptions: { input: ["index.html", "careers.html", "app.html"] },
+    rollupOptions: { input: ["index.html", "careers.html", "app.html", "about.html"] },
   },
 });
