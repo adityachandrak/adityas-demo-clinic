@@ -25,6 +25,10 @@ Everything in the demo is fictional. If you find real personal details in it, pl
 | A visitor writes on the public website | Jobs added in the demo stay inside the admin dashboard | `test_security.py`, `clinic.spec.js`, `check-security.sh` |
 | One visitor uses up the demo or the free AI | A daily share for each visitor, and a daily cap for everyone | `test_security.py`, `test_assistant.py` |
 | A flood of requests costs money | Hard database capacity, and a breaker that switches the API off before the free compute ends | `scripts/breaker.sh test` |
+| Someone pays less by changing the amount | The amount comes from the database | `test_payments.py`, `check-security.sh` |
+| Someone gets a bill paid without paying, or with another bill's payment | A payment belongs to one bill and one patient, needs its code, and ends after 3 wrong ones or 10 minutes | `test_payments.py`, `check-security.sh` |
+| One bill counts twice in the income | One transaction that only the first can win | `test_payments.py` |
+| A visitor types a real card number | There is no field for it, and the API refuses it | `test_payments.py`, `clinic.spec.js`, `check-security.sh` |
 | The AI is talked into something | It has the user's own rights, changes nothing itself, and a person confirms every change | `test_assistant.py` |
 | Script injected into a page | React escapes text; a strict content policy allows only our own files | `check-security.sh` |
 | Going around CloudFront | Storage is private and the API accepts only signed CloudFront requests | `check-security.sh` |
@@ -41,6 +45,8 @@ Everything in the demo is fictional. If you find real personal details in it, pl
   Whoever loses the phone with the authenticator app cannot sign in; the account goes at night, or a new one can be made
   with another address.
 - **Deleting an account** keeps an audit entry with ids only. AI chats end after a day, and uploads within two days.
+- **Payments are simulated.** No money moves, and the page itself shows the code that a bank would send. Real payments
+  would need a licensed payment company and its signed answers.
 - **Older TLS versions** cannot be refused on a shared `cloudfront.net` address. That needs an own domain.
 - **The daily share** follows the network address, so people behind one shared address also share it.
 - **After the breaker trips**, bookings and logins stop until the owner switches the API on again. The pages stay up.

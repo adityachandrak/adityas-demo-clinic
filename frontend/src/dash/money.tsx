@@ -1,7 +1,17 @@
 import { useState } from "react";
 import { api, type Expense, type FinanceReport, type Invoice, type Patient } from "../api";
-import { clinicDate, dayFrom, lastMonths, monthName, rupees, shortDate } from "../format";
-import { Act, FormButton, Loading, Panel, PrintButton, useClinic, useData, useServices } from "./ui";
+import { clinicDate, dayFrom, lastMonths, monthName, rupees, shortDate, time } from "../format";
+import {
+  Act,
+  FormButton,
+  Loading,
+  Panel,
+  PrintButton,
+  useClinic,
+  useData,
+  useFresh,
+  useServices,
+} from "./ui";
 
 const MONTHS = lastMonths(3);
 
@@ -22,6 +32,18 @@ function MonthPicker({ month, onMonth }: { month: string; onMonth: (month: strin
   );
 }
 
+const METHODS: { [method in NonNullable<Invoice["method"]>]: string } = {
+  cash: "in cash",
+  upi_demo: "by UPI at the front desk (demo)",
+  card_demo: "by card at the front desk (demo)",
+  online_upi_demo: "online by UPI (demo)",
+  online_card_demo: "online by card (demo)",
+  online_netbanking_demo: "online by netbanking (demo)",
+};
+
+/** Bills and money change when someone pays, on whatever screen, so these look again by themselves. */
+const SECONDS = 30;
+
 const PAY: { [status in Invoice["status"]]: string } = { draft: "To pay", issued: "To pay", paid: "Paid" };
 
 export function Bills() {
@@ -29,7 +51,10 @@ export function Bills() {
   const own = role === "patient";
   const [month, setMonth] = useState(MONTHS.at(-1)!);
   const [unpaid, setUnpaid] = useState(false);
-  const { data, problem, load } = useData<Invoice[]>(own ? "/invoices" : `/invoices?month=${month}`);
+  const { data, problem, load } = useFresh<Invoice[]>(
+    own ? "/invoices" : `/invoices?month=${month}`,
+    SECONDS,
+  );
   // Accountants may not list patients, so they only collect on existing bills.
   const canCreate = role === "staff" || role === "admin";
   const { data: patients } = useData<Patient[]>(canCreate ? "/patients" : "");
@@ -37,7 +62,10 @@ export function Bills() {
   const bills = data?.filter((bill) => !unpaid || bill.status !== "paid");
   return (
     <>
-      <Panel title={own ? "Your bills" : "Bills"}>
+      <Panel
+        title={own ? "Your bills" : "Bills"}
+        hint={own ? "Pay now opens a simulated payment. No real money moves." : undefined}
+      >
         {!own && <MonthPicker month={month} onMonth={setMonth} />}
         {!own && (
           <label className="check">
@@ -96,6 +124,12 @@ export function Bills() {
                 <span>
                   {bill.lines.map((line) => line.description).join(", ")}, {shortDate(bill.createdAt)}
                 </span>
+                {bill.method && bill.paidAt && (
+                  <span>
+                    Paid {METHODS[bill.method]}, {shortDate(bill.paidAt)}, {time(bill.paidAt)}
+                    {bill.reference && `. Reference ${bill.reference}`}
+                  </span>
+                )}
               </div>
               <span className={`tag ${bill.status === "paid" ? "completed" : "warn"}`}>
                 {PAY[bill.status]}
@@ -112,6 +146,11 @@ export function Bills() {
                     await load();
                   }}
                 />
+              )}
+              {own && bill.status !== "paid" && (
+                <a className="btn main small" href={`#bills/${bill.id}`}>
+                  Pay now<span className="off-screen"> {rupees(bill.totalPaise)}</span>
+                </a>
               )}
               {own && <PrintButton target={`bill-${bill.id}`} />}
             </li>
@@ -199,11 +238,11 @@ function Bars({ rows }: { rows: { label: string; value: number; kind: "income" |
 export function Overview() {
   const now = MONTHS.at(-1)!;
   const reports = [
-    useData<FinanceReport>(`/reports/finance?month=${MONTHS[0]}`),
-    useData<FinanceReport>(`/reports/finance?month=${MONTHS[1]}`),
-    useData<FinanceReport>(`/reports/finance?month=${now}`),
+    useFresh<FinanceReport>(`/reports/finance?month=${MONTHS[0]}`, SECONDS),
+    useFresh<FinanceReport>(`/reports/finance?month=${MONTHS[1]}`, SECONDS),
+    useFresh<FinanceReport>(`/reports/finance?month=${now}`, SECONDS),
   ];
-  const { data: bills } = useData<Invoice[]>(`/invoices?month=${now}`);
+  const { data: bills } = useFresh<Invoice[]>(`/invoices?month=${now}`, SECONDS);
   const latest = reports[2]!;
   if (!latest.data) return <Loading problem={latest.problem} retry={latest.load} />;
 

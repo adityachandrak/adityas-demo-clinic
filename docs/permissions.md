@@ -11,7 +11,7 @@ hiding a button in the UI is never the control. Anything not listed is denied.
 | Clinical record, dental chart | Own: read | Allergy alert only | None | All: read, write | Read |
 | Prescriptions | Own: read | None | None | All: read, write | Read |
 | Report files | Own: add, open samples | None | None | All: add, open samples | Open samples |
-| Invoices | Own: read | Create draft, mark paid | All: read, write | Read | All: read, write |
+| Invoices | Own: read, pay in a simulation | Create draft, mark paid | All: read, write | Read | All: read, write |
 | Expenses, payroll, reports | None | None | Read, write | None | Read, write |
 | Medicine and stock | None | Read, write | Read | Read | Read, write |
 | Purchase orders | None | Draft | Read | None | Approve |
@@ -50,6 +50,8 @@ hiding a button in the UI is never the control. Anything not listed is denied.
   so it can never exceed that user. It changes nothing itself: a person confirms each change with a button.
 - Automation runs under its own AWS role. It can write to the clinic's table and email one fixed address,
   the owner's. It never sends anything to an address that a visitor typed.
+- Only the patient can pay a bill online, and only their own; another patient's bill gets `404`. The amount comes from the
+  database. Online payments are simulated: no money moves, and a card number, UPI ID or bank detail is refused.
 - Phone numbers, emails and dates of birth are never sent to the AI.
 - Public demo logins see fictional data only, cannot manage users, and are reset nightly.
 - The owner's account requires the authenticator app and is separate from the demo Admin.

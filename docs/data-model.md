@@ -16,6 +16,7 @@ Keys: `PK`, `SK`. One index, `GSI1` (`GSI1PK`, `GSI1SK`). Expiry attribute: `ttl
 | Day list | `DAY#<date>` | `<start>#<appointment id>` | | |
 | Waitlist entry | `WAIT#<date>` | `<patient id>#<service id>` | | |
 | Invoice | `INVOICE#<id>` | `META` | `INVOICES#<yyyy-mm>` | `<date>#<id>` |
+| Simulated payment | `PAYMENT#<id>` | `META`: invoice, amount, code, tries left; deleted after a day | | |
 | Expense | `EXPENSES#<yyyy-mm>` | `<date>#<id>` | | |
 | Patient's invoice | `PATIENT#<id>` | `INV#<time>#<invoice id>` | | |
 | Stock item | `STOCK#<id>` | `META` | `STOCK` | `<name>#<id>` |
@@ -54,6 +55,11 @@ appointment takes the new locks and releases the old ones together.
 
 A doctor's taken times are a single query on `DOCTOR#<id>#<date>`; the clinic's whole day is a query
 on `DAY#<date>`, followed by one batch read of the appointments.
+
+## A bill can never be paid twice
+
+Paying updates the payment, the invoice and the audit log in one transaction, and only while the invoice still has the
+status that was read. If the front desk marks it as paid at the same moment, the first one wins and the other gets `409`.
 
 ## Conventions
 

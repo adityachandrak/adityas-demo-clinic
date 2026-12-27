@@ -16,6 +16,7 @@ import automation
 import db
 import finance
 import patients
+import payments
 import people
 import public
 import reports
@@ -74,8 +75,8 @@ def health():
     return {"status": "healthy", "database": "ok"}
 
 
-for module in (public, accounts, account_settings, roles, appointments, patients, reports, finance, stock, people,
-               assistant, automation):
+for module in (public, accounts, account_settings, roles, appointments, patients, reports, finance, payments, stock,
+               people, assistant, automation):
     app.include_router(module.router, prefix="/api")
 
 handler = Mangum(app, lifespan="off")

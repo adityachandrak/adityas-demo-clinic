@@ -306,10 +306,29 @@ class Invoice(Out):
     totalPaise: int
     status: str
     createdAt: datetime
+    method: str | None = None
+    paidAt: datetime | None = None
+    reference: str | None = None
 
 
 class PaymentCreate(In):
     method: Literal["cash", "upi_demo", "card_demo"]
+
+
+class OnlinePayment(Out):
+    id: str
+    amountPaise: int
+    status: str
+    demoCode: str
+    triesLeft: int
+    expiresAt: datetime
+    reference: str | None = None
+
+
+class PaymentDecision(In):
+    approve: bool
+    method: Literal["upi", "card", "netbanking"]
+    code: Code | None = None
 
 
 class ExpenseCreate(In):

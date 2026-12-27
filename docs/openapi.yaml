@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aditya's Demo Clinic API
-  version: 0.12.0
+  version: 0.13.0
   description: 'Portfolio demo. Not a real clinic; all data is fictional.
 
     `x-roles` lists who may call an operation. Ownership rules are in permissions.md. `x-own-account`: only accounts
@@ -736,6 +736,89 @@ paths:
           $ref: '#/components/responses/TooMany'
         '409':
           $ref: '#/components/responses/Conflict'
+  /invoices/{invoiceId}/online-payments:
+    parameters:
+    - name: invoiceId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    post:
+      tags:
+      - Finance
+      operationId: startOnlinePayment
+      summary: Start a simulated payment of my own bill. The server sets the amount. No money moves.
+      x-roles:
+      - patient
+      responses:
+        '201':
+          description: Waiting for the code
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnlinePayment'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /invoices/{invoiceId}/online-payments/{paymentId}/decision:
+    parameters:
+    - name: invoiceId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    - name: paymentId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    post:
+      tags:
+      - Finance
+      operationId: decideOnlinePayment
+      summary: Approve with the demo code, or decline
+      x-roles:
+      - patient
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentDecision'
+      responses:
+        '200':
+          description: Paid or failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnlinePayment'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooMany'
   /expenses:
     post:
       tags:
@@ -2955,6 +3038,28 @@ components:
           format: date-time
         patientName:
           type: string
+        method:
+          type:
+          - string
+          - 'null'
+          description: How it was paid. Every method is a demo; no money moved.
+          enum:
+          - cash
+          - upi_demo
+          - card_demo
+          - online_upi_demo
+          - online_card_demo
+          - online_netbanking_demo
+          - null
+        paidAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        reference:
+          type:
+          - string
+          - 'null'
       required:
       - id
       - patientId
@@ -2963,6 +3068,65 @@ components:
       - status
       - createdAt
       - patientName
+    OnlinePayment:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        amountPaise:
+          type: integer
+          minimum: 1
+          description: Amount in paise
+        status:
+          type: string
+          enum:
+          - waiting
+          - paid
+          - failed
+        demoCode:
+          type: string
+          description: A real bank would send this to the customer's phone. The demo shows it on the page.
+        triesLeft:
+          type: integer
+          minimum: 0
+        expiresAt:
+          type: string
+          format: date-time
+        reference:
+          type:
+          - string
+          - 'null'
+      required:
+      - id
+      - amountPaise
+      - status
+      - demoCode
+      - triesLeft
+      - expiresAt
+    PaymentDecision:
+      type: object
+      additionalProperties: false
+      description: Card numbers, UPI IDs and bank details are never asked for, and refused.
+      properties:
+        approve:
+          type: boolean
+        method:
+          type: string
+          enum:
+          - upi
+          - card
+          - netbanking
+        code:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9]{6}$
+      required:
+      - approve
+      - method
     PaymentCreate:
       type: object
       additionalProperties: false

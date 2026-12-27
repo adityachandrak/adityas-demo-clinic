@@ -100,8 +100,9 @@ def missed(key: str, detail: dict) -> None:
 def paid(key: str, detail: dict) -> None:
     bill = db.get(f"INVOICE#{detail['invoiceId']}", fresh=True)
     if bill:
-        once(key, message(bill["patientId"], "Payment received", f"{rupees(bill['totalPaise'])}. Thank you."),
-             feed("Receipt", f"Sent {bill['patientName']} a receipt for {rupees(bill['totalPaise'])}."))
+        how = " paid online (demo)" if bill.get("method", "").startswith("online_") else ""
+        once(key, message(bill["patientId"], "Payment received", f"{rupees(bill['totalPaise'])}{how}. Thank you."),
+             feed("Receipt", f"Sent {bill['patientName']} a receipt for {rupees(bill['totalPaise'])}{how}."))
 
 
 def running_low(key: str, detail: dict) -> bool:

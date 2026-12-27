@@ -279,6 +279,61 @@ test("the demo admin can try the approval on a sample", async ({ page }) => {
   await expect(page.locator("li", { hasText: "visitor@example.com" }).first()).toBeVisible();
 });
 
+test.describe("Pay now", () => {
+  test.use({ refusals: 1 }); // One wrong code.
+  test("a patient pays a bill online and every screen follows", async ({ page, browser }, info) => {
+    test.slow();
+    const desk = await browser.newContext(info.project.use);
+    const admin = await desk.newPage();
+    await enter(admin, "admin");
+    const income = admin.locator(".facts div", { hasText: "Income" }).locator("dd");
+    await expect(income).toBeVisible();
+    const before = await income.textContent();
+
+    await enter(page, "patient");
+    await tab(page, "Bills");
+    await page
+      .getByRole("link", { name: /^Pay now/ })
+      .first()
+      .click();
+    await expect(page.getByText("This is a simulation.")).toBeVisible();
+    await expect(page.locator(".pay input:not([type=radio])")).toHaveCount(0); // Nowhere to type a real card.
+    await accessible(page);
+    const pay = page.getByRole("button", { name: /^Pay ₹/ });
+    await page.getByLabel("Netbanking").check();
+    await pay.click();
+    await page.getByRole("button", { name: "Decline" }).click();
+    await expect(page.getByRole("heading", { name: "The payment failed" })).toBeVisible();
+    await accessible(page);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await pay.click();
+    const field = page.getByLabel("Demo code");
+    await expect(field).toBeVisible();
+    const code = await page.locator(".pay p b").textContent();
+    await accessible(page);
+    await field.fill(code === "000000" ? "111111" : "000000");
+    await page.getByRole("button", { name: /^Approve/ }).click();
+    await expect(page.getByText("You can try 2 more times")).toBeVisible();
+    await field.fill(code);
+    await page.getByRole("button", { name: /^Approve/ }).click();
+    await expect(page.getByRole("heading", { name: "Payment received" })).toBeVisible();
+    await expect(page.getByText(/Reference DEMO-/)).toBeVisible();
+    await accessible(page);
+    await page.getByRole("link", { name: "Back to Bills" }).click();
+    await expect(page.getByText(/Paid online by netbanking \(demo\)/).first()).toBeVisible();
+    await tab(page, "Messages");
+    await expect(page.getByText(/paid online \(demo\)/).first()).toBeVisible({ timeout: 25_000 });
+
+    // Nobody touches the admin's screen. It looks again every 30 seconds.
+    await expect(income).not.toHaveText(before, { timeout: 40_000 });
+    await tab(admin, "Audit log");
+    await expect(admin.getByText("Invoice paid online").first()).toBeVisible();
+    await tab(admin, "Automation");
+    await expect(admin.getByText(/a receipt for .* paid online \(demo\)/).first()).toBeVisible();
+    await desk.close();
+  });
+});
+
 test("a dentist opens a record and adds a note", async ({ page }) => {
   await enter(page, "doctor");
   await tab(page, "Patients"); // Not Today, which is empty on Sundays.

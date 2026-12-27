@@ -117,6 +117,9 @@ def rows(rng: random.Random, today) -> tuple[list[dict], dict]:
 
     for back in [day for day in range(15, 90) for _ in range(2)]:
         invoice(rng.choice(patients), rng.choice(common), today - timedelta(days=back), rng.random() < 0.95)
+    for name in ("Check-up and advice", "Digital X-ray", "Cleaning and polishing"):
+        # So the demo patient always has something to try Pay now on.
+        invoice(patients[0], next(service for service in services if service["name"] == name), today, False)
     for month in range(3):
         day = today.replace(year=today.year - (today.month <= month), month=(today.month - month - 1) % 12 + 1, day=1)
         for category, rupees in [("Rent", 25000), ("Electricity", 4200), ("Dental supplies", 9800), ("Lab fees", 6500)]:
