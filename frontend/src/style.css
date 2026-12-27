@@ -1208,3 +1208,42 @@ input[type="time"] {
   font-size: 17px;
   overflow-wrap: anywhere;
 }
+
+/* The simulated payment */
+.pay:focus {
+  outline: none;
+}
+.demo {
+  margin-top: 14px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: #ffe3b8;
+  color: #6b3d00;
+}
+.ways {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+.ways label {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+}
+.ways label:has(:checked) {
+  border-color: var(--ink);
+}
+.ways input {
+  width: 22px;
+  min-height: 22px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+.ways b {
+  display: block;
+}

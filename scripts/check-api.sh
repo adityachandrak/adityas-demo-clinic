@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tries the live API the way the website will. Usage: scripts/check-api.sh https://<site>
-# It books one demo visit and cancels it again. SKIP_AI=1 leaves out the checks that use Google's free quota.
+# It books one demo visit and cancels it again, and declines one simulated payment. SKIP_AI=1 leaves out the checks that use Google's free quota.
 set -u
 SITE="${1:?Usage: scripts/check-api.sh https://your-site}"
 SITE="${SITE%/}"
@@ -111,6 +111,23 @@ call POST /appointments "$patient" "$visit"; expect 201 "patient books a slot"
 booked="$(read_json 'd["id"]')"
 call POST /appointments "$patient" "$visit"; expect 409 "same slot again: refused"
 call PATCH "/appointments/$booked" "$patient" '{"status":"cancelled"}'; expect 200 "patient cancels it"
+
+echo "Pay now"
+call GET /invoices "$patient"
+bill="$(read_json 'next((b["id"] for b in d if b["status"] != "paid"), "")')"
+if [ -n "$bill" ]; then
+  call POST "/invoices/$bill/online-payments" "$staff"; expect 403 "only the patient pays online"
+  call POST "/invoices/$bill/online-payments" "$patient"; expect 201 "patient starts a simulated payment"
+  payment="$(read_json 'd["id"]')"
+  call POST "/invoices/$bill/online-payments/$payment/decision" "$patient" '{"approve":false,"method":"upi"}'
+  [ "$(read_json 'd["status"]')" = failed ] || status="$status, but not declined"
+  expect 200 "patient declines it"
+  call GET /invoices "$patient"
+  [ "$(read_json "[b['status'] for b in d if b['id'] == '$bill'][0] != 'paid'")" = True ] || status="$status, but it is paid"
+  expect 200 "the bill is still open"
+else
+  echo "  --    the demo patient has no open bill, so Pay now was not tried"
+fi
 
 echo "Automation"
 call GET /messages "$staff"; expect 403 "only patients have messages"

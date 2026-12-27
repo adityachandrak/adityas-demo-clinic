@@ -54,10 +54,11 @@ def mark_paid(invoiceId: s.Id, body: s.PaymentCreate, user: User = allow("staff"
         raise HTTPException(404, "No such invoice.")
     if item["status"] == "paid":
         raise HTTPException(409, "This invoice is already paid.")
-    db.write(db.update(item["PK"], when={"status": item["status"]}, status="paid", method=body.method),
+    paid = {"status": "paid", "method": body.method, "paidAt": db.iso(db.now())}
+    db.write(db.update(item["PK"], when={"status": item["status"]}, **paid),
              db.audit(user.id, "invoice.paid", invoiceId))
     announce("invoice.paid", invoiceId=invoiceId)
-    return item | {"status": "paid"}
+    return item | paid
 
 
 @router.get("/expenses", response_model=list[s.Expense])

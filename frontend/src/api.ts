@@ -15,6 +15,7 @@ export type ToothStatus = Schemas["Tooth"]["status"];
 export type Report = Schemas["Report"];
 export type UploadLink = Schemas["UploadLink"];
 export type Invoice = Schemas["Invoice"];
+export type OnlinePayment = Schemas["OnlinePayment"];
 export type Expense = Schemas["Expense"];
 export type StockItem = Schemas["StockItem"];
 export type PurchaseOrder = Schemas["PurchaseOrder"];

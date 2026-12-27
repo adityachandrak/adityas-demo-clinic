@@ -6,6 +6,7 @@ import { Automation, Messages } from "./dash/automation";
 import { Bills, Expenses, Overview } from "./dash/money";
 import { MyAccount } from "./dash/my-account";
 import { Patients } from "./dash/patients";
+import { Pay } from "./dash/pay";
 import { MyRecord } from "./dash/record";
 import { Stock } from "./dash/stock";
 import { Audit, Hiring, MyWork, Team } from "./dash/team";
@@ -24,10 +25,14 @@ const ROLES: [Role, string, string][] = [
 
 type Tab = [id: string, name: string, view: () => ReactNode];
 
-function tabs(role: Role, patient: string, openPatient: (id: string) => void): Tab[] {
+function tabs(role: Role, open: string, openPatient: (id: string) => void): Tab[] {
   const day: Tab = ["today", "Today", () => <DayView onOpen={role === "staff" ? undefined : openPatient} />];
-  const patients: Tab = ["patients", "Patients", () => <Patients open={patient} onOpen={openPatient} />];
-  const bills: Tab = ["bills", "Bills", () => <Bills />];
+  const patients: Tab = ["patients", "Patients", () => <Patients open={open} onOpen={openPatient} />];
+  const bills: Tab = [
+    "bills",
+    "Bills",
+    () => (role === "patient" && open ? <Pay key={open} id={open} /> : <Bills />),
+  ];
   const stock: Tab = ["stock", "Stock", () => <Stock />];
   const work: Tab = ["work", "My shifts", () => <MyWork />];
   const overview: Tab = ["overview", "Overview", () => <Overview />];
@@ -86,7 +91,7 @@ function SignedIn({ current, onLeave }: { current: Session; onLeave: (note?: str
   // The role of an own account can change while the page is open. The server checks it again on every request.
   const role = (own && me?.roles[0]) || current.role;
   const [problem, setProblem] = useState("");
-  const [tab, patient = ""] = useHash().split("/") as [string, string?];
+  const [tab, detail = ""] = useHash().split("/") as [string, string?];
   const expired = useCallback(
     () =>
       onLeave(
@@ -102,7 +107,7 @@ function SignedIn({ current, onLeave }: { current: Session; onLeave: (note?: str
     });
   }, [token, expired]);
   useEffect(load, [load]);
-  const all = tabs(role, patient, (id) => {
+  const all = tabs(role, detail, (id) => {
     location.hash = id ? `patients/${id}` : "patients";
   });
   if (own)

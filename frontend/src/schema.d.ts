@@ -330,6 +330,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invoices/{invoiceId}/online-payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a simulated payment of my own bill. The server sets the amount. No money moves. */
+        post: operations["startOnlinePayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invoices/{invoiceId}/online-payments/{paymentId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoiceId: string;
+                paymentId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve with the demo code, or decline */
+        post: operations["decideOnlinePayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/expenses": {
         parameters: {
             query?: never;
@@ -1228,6 +1267,34 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             patientName: string;
+            /**
+             * @description How it was paid. Every method is a demo; no money moved.
+             * @enum {string|null}
+             */
+            method?: "cash" | "upi_demo" | "card_demo" | "online_upi_demo" | "online_card_demo" | "online_netbanking_demo" | null;
+            /** Format: date-time */
+            paidAt?: string | null;
+            reference?: string | null;
+        };
+        OnlinePayment: {
+            id: string;
+            /** @description Amount in paise */
+            amountPaise: number;
+            /** @enum {string} */
+            status: "waiting" | "paid" | "failed";
+            /** @description A real bank would send this to the customer's phone. The demo shows it on the page. */
+            demoCode: string;
+            triesLeft: number;
+            /** Format: date-time */
+            expiresAt: string;
+            reference?: string | null;
+        };
+        /** @description Card numbers, UPI IDs and bank details are never asked for, and refused. */
+        PaymentDecision: {
+            approve: boolean;
+            /** @enum {string} */
+            method: "upi" | "card" | "netbanking";
+            code?: string | null;
         };
         PaymentCreate: {
             /** @enum {string} */
@@ -2200,6 +2267,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Invoice"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooMany"];
+        };
+    };
+    startOnlinePayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Waiting for the code */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlinePayment"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooMany"];
+        };
+    };
+    decideOnlinePayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoiceId: string;
+                paymentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentDecision"];
+            };
+        };
+        responses: {
+            /** @description Paid or failed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlinePayment"];
                 };
             };
             400: components["responses"]["Invalid"];

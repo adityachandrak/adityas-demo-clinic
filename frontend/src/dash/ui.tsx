@@ -43,6 +43,22 @@ export function useData<T>(path: string) {
   return { data: current?.data ?? null, problem: current?.problem ?? "", load };
 }
 
+/** Data that others change too: it looks again every few seconds, and at once when the visitor comes back to the tab. */
+export function useFresh<T>(path: string, seconds: number) {
+  const state = useData<T>(path);
+  const { load } = state;
+  useEffect(() => {
+    const look = () => document.visibilityState === "visible" && void load();
+    const timer = setInterval(look, seconds * 1000);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [load, seconds]);
+  return state;
+}
+
 /** Runs one change at a time and keeps its error message. */
 export function useAction() {
   const { token, onExpired } = useClinic();

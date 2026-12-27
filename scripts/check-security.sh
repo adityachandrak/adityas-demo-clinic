@@ -122,6 +122,35 @@ else
   echo "  --    no real request is waiting, so approving one as the demo admin was not tried"
 fi
 
+echo "Payments"
+get "$SITE/api/me" -H "x-clinic-token: $patient" > /dev/null
+mine="$(field patientId)"
+get "$SITE/api/invoices" -H "x-clinic-token: $admin" > /dev/null
+other="$(python3 -c '
+import json, sys
+print(next((b["id"] for b in json.load(open(sys.argv[1])) if b["patientId"] != sys.argv[2]), "0" * 26))' "$WORK/body" "$mine")"
+status="$(api POST "/invoices/$other/online-payments" "$patient" '')"
+[ "$status" = 404 ]; result $? "paying another patient's bill ($status)"
+get "$SITE/api/invoices" -H "x-clinic-token: $patient" > /dev/null
+read -r bill total <<< "$(python3 -c '
+import json, sys
+print(next((b["id"] + " " + str(b["totalPaise"]) for b in json.load(open(sys.argv[1])) if b["status"] != "paid"), ""))' "$WORK/body")"
+if [ -n "$bill" ]; then
+  status="$(api POST "/invoices/$bill/online-payments" "$patient" '{"amountPaise":1}')"
+  [ "$status" = 201 ] && [ "$(field amountPaise)" = "$total" ]
+  result $? "changing the amount: still $total paise ($status)"
+  payment="/invoices/$bill/online-payments/$(field id)/decision"
+  wrong="$(python3 -c 'import sys; print("%06d" % ((int(sys.argv[1]) + 1) % 1000000))' "$(field demoCode)")"
+  status="$(api POST "$payment" "$patient" "{\"approve\":true,\"method\":\"upi\",\"code\":\"$wrong\"}")"
+  [ "$status" = 400 ]; result $? "paying with a wrong code ($status)"
+  status="$(api POST "$payment" "$patient" '{"approve":true,"method":"upi","status":"paid"}')"
+  [ "$status" = 400 ]; result $? "saying it is paid without a code ($status)"
+  status="$(api POST "$payment" "$patient" '{"approve":true,"method":"card","code":"000000","cardNumber":"0000"}')"
+  [ "$status" = 400 ]; result $? "a card number is not even accepted ($status)"
+else
+  echo "  --    the demo patient has no open bill, so four payment attacks were not tried"
+fi
+
 echo "Hostile input"
 status="$(api POST /appointments "$patient" '{"doctorId":"00000000000000000000000000","serviceId":"00000000000000000000000000","start":"9999-12-31T23:59:59Z"}')"
 [ "$status" = 400 ]; result $? "a date in the year 9999 ($status)"

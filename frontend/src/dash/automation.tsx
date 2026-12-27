@@ -1,14 +1,14 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api, type AutomationRun, type Message } from "../api";
 import { clinicDate, dayFrom, shortDate, time } from "../format";
-import { Act, FormButton, Loading, Panel, useClinic, useData, useServices } from "./ui";
+import { Act, FormButton, Loading, Panel, useClinic, useFresh, useServices } from "./ui";
 
 const RULES = [
   ["A visit is booked, moved or cancelled", "The patient gets a message."],
   ["A booked time becomes free", "The first person on the waitlist gets an offer."],
   ["A visit is completed", "A draft bill is ready, and the patient is thanked."],
   ["A patient does not come", "They are invited to book again."],
-  ["A bill is paid", "The patient gets a receipt."],
+  ["A bill is paid", "The patient gets a receipt, also after Pay now."],
   ["Stock falls to its reorder level", "A purchase order is drafted. An admin approves it."],
   ["Every morning at 8:31", "Reminders for tomorrow, unpaid bills after a week, and a summary by email."],
 ] as const;
@@ -16,19 +16,8 @@ const RULES = [
 const when = (iso: string) =>
   clinicDate(new Date(iso)) === clinicDate() ? time(iso) : `${shortDate(iso)}, ${time(iso)}`;
 
-/** Automation answers a few seconds after a change, so an open list looks again by itself. */
-function useFresh<T>(path: string) {
-  const state = useData<T>(path);
-  const { load } = state;
-  useEffect(() => {
-    const timer = setInterval(() => document.visibilityState === "visible" && void load(), 10_000);
-    return () => clearInterval(timer);
-  }, [load]);
-  return state;
-}
-
 export function Messages() {
-  const { data, problem, load } = useFresh<Message[]>("/messages");
+  const { data, problem, load } = useFresh<Message[]>("/messages", 10);
   const services = useServices();
   const [waiting, setWaiting] = useState("");
   if (!data) return <Loading problem={problem} retry={load} />;
@@ -96,7 +85,7 @@ export function Messages() {
 
 export function Automation() {
   const { role } = useClinic();
-  const { data, problem, load } = useFresh<AutomationRun[]>("/automations");
+  const { data, problem, load } = useFresh<AutomationRun[]>("/automations", 10);
   return (
     <>
       <Panel title="What runs by itself" hint="Real AWS events and a real clock. Nobody presses a button.">

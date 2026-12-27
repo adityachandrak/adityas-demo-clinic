@@ -14,7 +14,8 @@ answers voice calls, automation, and releases that test and attack themselves.
 1. [Book a visit](https://d1p1k1aaguoxki.cloudfront.net/#book). The slot is really reserved in the database.
 2. [Open the patient demo](https://d1p1k1aaguoxki.cloudfront.net/app.html), one click and no password. The confirmation is under Messages.
 3. In AI assistant, chat or start a call, in Hindi or English. It books only after you press Confirm.
-4. Switch to front desk, doctor, accountant or admin and see the same clinic from their side.
+4. Under Bills, press Pay now. It is a simulation: no money moves, and it never asks for a real card.
+5. Switch to front desk, doctor, accountant or admin and see the same clinic from their side.
 
 | Admin | Dentist |
 | --- | --- |
@@ -96,6 +97,7 @@ k8s/               The API on Kubernetes, tested in CI
 11. [docs/PHASE-11.md](docs/PHASE-11.md): visitors' own accounts, with a code by email.
 12. [docs/PHASE-12.md](docs/PHASE-12.md): forgot password, authenticator app and delete my account.
 13. [docs/PHASE-13.md](docs/PHASE-13.md): asking to work at the clinic, and the owner's yes.
+14. [docs/PHASE-14.md](docs/PHASE-14.md): Pay now, simulated.
 
 ## Design documents
 
