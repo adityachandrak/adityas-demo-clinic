@@ -48,6 +48,12 @@ for role in patient staff accountant doctor admin; do
     doctor) doctor="$token" ;; admin) admin="$token" ;; esac
 done
 
+# Nothing here sends an email: there are only 40 a day.
+echo "Own accounts"
+call POST /accounts "" '{"name":"Test","email":"check@example.com","password":"tooshort"}'; expect 400 "weak password: refused"
+call POST /accounts/confirmation "" '{"email":"check@example.com","code":"000000"}'; expect 400 "wrong code: refused"
+call POST /sessions "" '{"email":"check@example.com","password":"Not-a-password-1"}'; expect 401 "unknown account: refused"
+
 echo "Permissions"
 call GET /me ""; expect 401 "no login: refused"
 call GET /me "not.a.token"; expect 401 "fake token: refused"

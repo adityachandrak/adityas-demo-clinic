@@ -129,11 +129,12 @@ def write(*actions: dict) -> None:
         raise
 
 
-def count_today(name: str, most: int, who: str = "") -> bool:
-    """Adds one to today's counter, for everyone or for one visitor. False once the day is full."""
+def count_today(name: str, most: int, who: str = "", day: date | None = None) -> bool:
+    """Adds one to today's counter, for everyone or for one visitor. False once the day is full.
+    `day` is for limits whose day does not start at midnight in India."""
     try:
         table().update_item(
-            Key={"PK": f"COUNT#{today()}", "SK": f"{name.upper()}#{who}" if who else name.upper()},
+            Key={"PK": f"COUNT#{day or today()}", "SK": f"{name.upper()}#{who}" if who else name.upper()},
             UpdateExpression="ADD #n :one SET #t = :ttl", ConditionExpression="attribute_not_exists(#n) OR #n < :max",
             ExpressionAttributeNames={"#n": name, "#t": "ttl"},
             ExpressionAttributeValues={":one": 1, ":max": most, ":ttl": ttl(2)})

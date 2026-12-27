@@ -68,9 +68,39 @@ test("the assistant books only after Confirm", async ({ page }) => {
   await expect(page.locator(".talk .done")).toContainText("Booked:");
 });
 
+test("a visitor makes an account with a code from their email", async ({ page }, info) => {
+  const email = `asha.${info.project.name}.${info.retry}@example.com`;
+  await page.goto("/app.html");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("heading", { name: "Create your account" })).toBeFocused();
+  await accessible(page);
+  await page.getByLabel("Name").fill("Asha Test");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill("Correct-horse-9");
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeFocused();
+  await accessible(page);
+  await page.getByRole("button", { name: "Send a new code" }).click();
+  await expect(page.getByText("A new code is on its way")).toBeVisible();
+  await page.getByLabel("Code from the email").fill("482913"); // The pretend Cognito always sends this one.
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByText("This is your own demo account")).toBeVisible();
+  await accessible(page);
+  await tab(page, "Bills");
+  await expect(page.getByText("Check-up and advice (sample)").first()).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await accessible(page);
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill("Correct-horse-9");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByText("This is your own demo account")).toBeVisible();
+});
+
 test("a dentist opens a record and adds a note", async ({ page }) => {
   await enter(page, "doctor");
-  await page.getByText("Open record").first().click();
+  await tab(page, "Patients"); // Not Today, which is empty on Sundays.
+  await page.locator(".rows button, .rows a").first().click();
   await page.getByText("Add a note").click();
   await page.locator("textarea").fill("Looks good");
   await page.getByText("Save note").click();

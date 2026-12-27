@@ -30,14 +30,14 @@ Keys: `PK`, `SK`. One index, `GSI1` (`GSI1PK`, `GSI1SK`). Expiry attribute: `ttl
 | Contact message | `CONTACT#<date>` | `<id>` | | |
 | Report | `PATIENT#<id>` | `REPORT#<time>#<id>` | | |
 | Upload in progress | `PATIENT#<id>` | `UPLOAD#<id>` | | |
-| Uploads, AI messages, AI calls today | `COUNT#<date>` | `UPLOADS`, `MESSAGES`, `CALLS`, `MORNINGS`; for one visitor `CHANGES#<code>`, `OWN-MESSAGES#<code>`, `OWN-CALLS#<code>` | | |
+| Uploads, AI messages, AI calls today | `COUNT#<date>` | `UPLOADS`, `MESSAGES`, `CALLS`, `MORNINGS`, `EMAILS` (its day starts at 09:00 UTC, like Cognito's); for one visitor `CHANGES#<code>`, `CODES#<code>`, `OWN-MESSAGES#<code>`, `OWN-CALLS#<code>` | | |
 | Message to a patient | `PATIENT#<id>` | `MSG#<time>#<id>` | | |
 | Automation log | `FEED#<date>` | `<time>#<id>` | | |
 | Event already handled | `DONE#<key>` | `META` | | |
 | AI conversation | `CHAT#<id>` | `META` | | |
 | Change waiting for Confirm | `ACTION#<id>` | `META` | | |
 | Voice call | `CALL#<id>` | `META` | | |
-| Login link | `USER#<Cognito id>` | `LINK` | | |
+| Login link | `USER#<Cognito id>` | `LINK`, with `member` for a visitor's own account | | |
 | Audit entry | `AUDIT#<date>` | `<time>#<id>` | | |
 
 ## Two people can never get the same slot

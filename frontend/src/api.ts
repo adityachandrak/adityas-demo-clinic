@@ -78,11 +78,12 @@ export async function api<T>(
   return answer as T;
 }
 
-// --- Demo sign-in -----------------------------------------------------------
+// --- Sign-in -----------------------------------------------------------
 // The token lasts 30 minutes and stays in this tab only.
 
 const KEY = "clinic-session";
-export type Session = { role: Role; token: string; expiresAt: string };
+/** `own` marks an account the visitor made, not one of the shared demo logins. */
+export type Session = { role: Role; token: string; expiresAt: string; own?: boolean };
 
 export function session(): Session | null {
   try {
@@ -93,15 +94,23 @@ export function session(): Session | null {
   }
 }
 
-export async function signIn(role: Role): Promise<Session> {
-  const fresh = await api<Schemas["DemoSession"]>("POST", "/demo-session", { body: { role } });
-  const result = { role, ...fresh };
+function keep(result: Session): Session {
   try {
     sessionStorage.setItem(KEY, JSON.stringify(result));
   } catch {
     // Private windows may refuse storage; this page still works until it is closed.
   }
   return result;
+}
+
+export async function signIn(role: Role): Promise<Session> {
+  return keep({ role, ...(await api<Schemas["DemoSession"]>("POST", "/demo-session", { body: { role } })) });
+}
+
+/** Everyone who signs up is a patient, so the role is known. */
+export async function signInOwn(email: string, password: string): Promise<Session> {
+  const fresh = await api<Schemas["DemoSession"]>("POST", "/sessions", { body: { email, password } });
+  return keep({ role: "patient", ...fresh, own: true });
 }
 
 export function signOut() {

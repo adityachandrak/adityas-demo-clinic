@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { Account, type Step } from "./account";
 import { api, ApiError, type Me, type Role, session, type Session, signIn, signOut } from "./api";
 import { Assistant } from "./dash/assistant";
 import { Automation, Messages } from "./dash/automation";
@@ -79,11 +80,17 @@ function useHash(): string {
 }
 
 function SignedIn({ current, onLeave }: { current: Session; onLeave: (note?: string) => void }) {
-  const { role, token } = current;
+  const { role, token, own } = current;
   const [me, setMe] = useState<Me | null>(null);
   const [problem, setProblem] = useState("");
   const [tab, patient = ""] = useHash().split("/") as [string, string?];
-  const expired = useCallback(() => onLeave("Your demo session ended. Choose a role again."), [onLeave]);
+  const expired = useCallback(
+    () =>
+      onLeave(
+        own ? "Your session ended. Please sign in again." : "Your demo session ended. Choose a role again.",
+      ),
+    [onLeave, own],
+  );
   const load = useCallback(() => {
     setProblem("");
     api<Me>("GET", "/me", { token }).then(setMe, (error) => {
@@ -100,13 +107,20 @@ function SignedIn({ current, onLeave }: { current: Session; onLeave: (note?: str
     <>
       <div className="head glass">
         <h1>{me ? `Hello, ${me.name}` : "Hello"}</h1>
-        <p>
-          You are in the {ROLES.find(([id]) => id === role)?.[1].toLowerCase()} demo. All people and numbers
-          are fictional.
-        </p>
+        {own ? (
+          <p>
+            This is your own demo account. Its visits and bills are cleared every night, and the account
+            itself is deleted within two days.
+          </p>
+        ) : (
+          <p>
+            You are in the {ROLES.find(([id]) => id === role)?.[1].toLowerCase()} demo. All people and numbers
+            are fictional.
+          </p>
+        )}
         <div className="row">
           <button className="btn glass small" onClick={() => onLeave()}>
-            Log out or switch role
+            {own ? "Sign out" : "Log out or switch role"}
           </button>
         </div>
       </div>
@@ -136,6 +150,7 @@ function SignedIn({ current, onLeave }: { current: Session; onLeave: (note?: str
 function Login({ note, onEnter }: { note: string; onEnter: (value: Session) => void }) {
   const [busy, setBusy] = useState<Role | null>(null);
   const [problem, setProblem] = useState("");
+  const [step, setStep] = useState<Step | null>(null);
   async function enter(role: Role) {
     setBusy(role);
     setProblem("");
@@ -146,11 +161,21 @@ function Login({ note, onEnter }: { note: string; onEnter: (value: Session) => v
       setBusy(null);
     }
   }
+  if (step) return <Account first={step} onEnter={onEnter} onBack={() => setStep(null)} />;
   return (
     <>
       <div className="head glass">
         <h1>Choose a demo login</h1>
         <p>One click, no password. Please do not enter real patient details.</p>
+        <p>Or try it with your own account, confirmed by a code in your email.</p>
+        <div className="row">
+          <button className="btn glass small" onClick={() => setStep("create")}>
+            Create account
+          </button>
+          <button className="btn glass small" onClick={() => setStep("enter")}>
+            Sign in
+          </button>
+        </div>
         <p role="alert" className="bad">
           {problem || note}
         </p>

@@ -12,7 +12,7 @@ import {
 import { longDate, message, rupees, time } from "./format";
 import { SlotPicker } from "./slots";
 
-/** Books as the demo patient. No visitor's own details are asked for or saved. */
+/** Books for the visitor's own account if they are signed in to one, and otherwise as the demo patient. */
 async function book(slot: Slot, serviceId: string): Promise<Appointment> {
   const send = (token: string) =>
     api<Appointment>("POST", "/appointments", { token, body: { ...slot, serviceId } });
@@ -21,7 +21,7 @@ async function book(slot: Slot, serviceId: string): Promise<Appointment> {
     try {
       return await send(current.token);
     } catch (error) {
-      if (!(error instanceof ApiError && error.status === 401)) throw error;
+      if (current.own || !(error instanceof ApiError && error.status === 401)) throw error;
     }
   }
   return send((await signIn("patient")).token);
