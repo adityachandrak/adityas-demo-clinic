@@ -70,7 +70,7 @@ flowchart LR
 ## Layout
 
 ```
-frontend/          React website and demo logins
+frontend/          React website, demo logins and sign-up
 backend/           FastAPI app, demo data and tests
 e2e/               Browser and accessibility tests
 scripts/           Live checks, live attacks, cost breaker, Gemini key setup
@@ -93,6 +93,7 @@ k8s/               The API on Kubernetes, tested in CI
 8. [docs/PHASE-8.md](docs/PHASE-8.md): releases, Kubernetes test and monitoring.
 9. [docs/PHASE-9.md](docs/PHASE-9.md): testing and security.
 10. [docs/PHASE-10.md](docs/PHASE-10.md): presenting it.
+11. [docs/PHASE-11.md](docs/PHASE-11.md): visitors' own accounts, with a code by email.
 
 ## Design documents
 

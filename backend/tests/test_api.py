@@ -14,6 +14,7 @@ import boto3
 import jwt
 import moto
 import yaml
+from botocore.exceptions import ClientError
 from moto import mock_aws
 
 ROOT = pathlib.Path(__file__).parents[2]
@@ -21,6 +22,7 @@ sys.path.insert(0, str(ROOT / "backend/app"))
 os.environ |= {"AWS_DEFAULT_REGION": "ap-south-1", "AWS_ACCESS_KEY_ID": "test", "AWS_SECRET_ACCESS_KEY": "test",
                "TABLE_NAME": "clinic", "DEMO_PASSWORD": "Local-test-only-1", "REPORTS_BUCKET": "reports", "GEMINI_KEY_NAME": "/clinic/key"}
 
+import accounts  # noqa: E402
 import auth  # noqa: E402
 import db  # noqa: E402
 import main  # noqa: E402
@@ -31,6 +33,44 @@ import seed  # noqa: E402
 ROLES = auth.ROLES
 PUBLIC_KEYS = pathlib.Path(moto.__file__).parent / "cognitoidp/resources/jwks-public.json.gz"
 KEYS = json.loads(gzip.decompress(PUBLIC_KEYS.read_bytes()))["keys"]
+
+
+class Members:
+    """The pretend Cognito accepts any code, lets in people who never typed one, and cannot send a second one.
+    The real one is stricter, so those three are done here."""
+    CODE = "482913"
+
+    def __init__(self):
+        self.real, self.sent = boto3.client("cognito-idp"), []
+
+    def __getattr__(self, name):
+        return getattr(self.real, name)
+
+    @staticmethod
+    def refuse(code, operation):
+        raise ClientError({"Error": {"Code": code, "Message": "secret detail"}}, operation)
+
+    def sign_up(self, **details):
+        answer = self.real.sign_up(**details)
+        self.sent.append(details["Username"])
+        return answer
+
+    def confirm_sign_up(self, **details):
+        if details["ConfirmationCode"] != self.CODE:
+            self.refuse("CodeMismatchException", "ConfirmSignUp")
+        return self.real.confirm_sign_up(**details)
+
+    def admin_initiate_auth(self, **details):
+        answer, name = self.real.admin_initiate_auth(**details), details["AuthParameters"]["USERNAME"]
+        if self.real.admin_get_user(UserPoolId=details["UserPoolId"], Username=name)["UserStatus"] != "CONFIRMED":
+            self.refuse("UserNotConfirmedException", "AdminInitiateAuth")
+        return answer
+
+    def resend_confirmation_code(self, **details):
+        user = self.real.admin_get_user(UserPoolId=os.environ["MEMBERS_POOL_ID"], Username=details["Username"])
+        if user["UserStatus"] != "UNCONFIRMED":
+            self.refuse("InvalidParameterException", "ResendConfirmationCode")
+        self.sent.append(details["Username"])
 
 
 def make_aws():
@@ -47,7 +87,14 @@ def make_aws():
     for role in ROLES:
         cognito.create_group(UserPoolId=pool, GroupName=role)
     boto3.client("s3").create_bucket(Bucket="reports", CreateBucketConfiguration={"LocationConstraint": "ap-south-1"})
-    os.environ |= {"USER_POOL_ID": pool, "CLIENT_ID": client}
+    members = cognito.create_user_pool(PoolName="clinic-members", UsernameAttributes=["email"], Policies={
+        "PasswordPolicy": {"MinimumLength": 12, "RequireLowercase": True, "RequireUppercase": True,
+                           "RequireNumbers": True, "RequireSymbols": False}})["UserPool"]["Id"]
+    own = cognito.create_user_pool_client(UserPoolId=members, ClientName="api", GenerateSecret=True, ExplicitAuthFlows=[
+        "ALLOW_ADMIN_USER_PASSWORD_AUTH"])["UserPoolClient"]
+    os.environ |= {"USER_POOL_ID": pool, "CLIENT_ID": client, "MEMBERS_POOL_ID": members,
+                   "MEMBERS_CLIENT_ID": own["ClientId"], "MEMBERS_CLIENT_SECRET": own["ClientSecret"]}
+    accounts._client = Members()
 
 
 def call(method, path, body=None, token="", source="203.0.113.1", **headers):
@@ -105,7 +152,9 @@ class Api(Clinic):
         for path in ("appointments", "patients", "invoices", "expenses", f"reports/finance?month={month}", "stock",
                      "stock?filter=low", "stock?filter=expiring", "purchase-orders", "staff", f"roster?{days}",
                      "leave-requests", f"audit?date={db.today()}"):
-            self.assertTrue(self.ok(200, "admin", "GET", f"/api/{path}"), path)
+            answer = self.ok(200, "admin", "GET", f"/api/{path}")
+            if path != "appointments" or db.today().weekday() != 6:  # Closed on Sundays, so nothing is planned.
+                self.assertTrue(answer, path)
         self.assertEqual({s["staffId"] for s in self.ok(200, "staff", "GET", f"/api/roster?{days}")},
                          {self.me["staff"]["staffId"]})
 
@@ -131,7 +180,7 @@ class Api(Clinic):
 
     def test_shapes_match_the_contract(self):
         contract, app = yaml.safe_load((ROOT / "docs/openapi.yaml").read_text()), main.FastAPI()
-        for module in (public, main.appointments, main.patients, reports, main.finance, main.stock, main.people,
+        for module in (public, accounts, main.appointments, main.patients, reports, main.finance, main.stock, main.people,
                        main.assistant, main.automation):
             app.include_router(module.router, prefix="/api")
         live = app.openapi()

@@ -24,7 +24,13 @@ hiding a button in the UI is never the control. Anything not listed is denied.
 
 ## Rules
 
-- There is no self-registration: visitors use the demo logins, so no real accounts are collected.
+- Visitors may use the one-click demo logins, or make an account of their own. Whoever signs up is a patient. No request
+  can ask for another role, and a role written inside such a login is ignored.
+- Own accounts live in a separate Cognito user pool that cannot touch the demo logins. An account works only after the
+  emailed code. The app secret stays in the API, so nobody can go around the limits by talking to Cognito directly.
+- The clinic's database never holds the name or email of someone who signed up. Everyone else, the AI included, sees
+  "Visitor" and four characters. The nightly reset deletes accounts older than 24 hours.
+- Signing up, asking for a code and a wrong password give the same answer whether or not the address has an account.
 - A patient asking for another patient's record gets `404`, so the API does not confirm it exists.
 - Reading a clinical record writes an audit entry, not only changing it.
 - The AI assistant runs the same API functions as the signed-in user, with that user's role and ownership checks,
@@ -36,7 +42,7 @@ hiding a button in the UI is never the control. Anything not listed is denied.
 - The real Admin account requires MFA and is separate from the demo Admin.
 - Because anyone can open the demo Admin, a job applicant's email and phone are masked before saving, and
   no API returns contact-form messages. They are deleted at the nightly reset.
-- One visitor can make 300 changes, send 40 assistant messages and start 6 calls a day. The visitor is counted by a
+- One visitor can make 300 changes, ask for 5 emailed codes, send 40 assistant messages and start 6 calls a day. The visitor is counted by a
   code that changes daily; the address itself is never stored.
 - The browser gets Cognito's ID token only. It cannot change the shared demo account's password.
 - Nobody can open a file that a visitor uploaded. The API checks its first bytes, never stores its name,

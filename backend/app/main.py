@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from mangum import Mangum
 from starlette.exceptions import HTTPException
 
+import accounts
 import appointments
 import assistant
 import automation
@@ -71,7 +72,7 @@ def health():
     return {"status": "healthy", "database": "ok"}
 
 
-for module in (public, appointments, patients, reports, finance, stock, people, assistant, automation):
+for module in (public, accounts, appointments, patients, reports, finance, stock, people, assistant, automation):
     app.include_router(module.router, prefix="/api")
 
 handler = Mangum(app, lifespan="off")

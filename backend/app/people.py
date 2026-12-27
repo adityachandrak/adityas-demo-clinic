@@ -13,7 +13,7 @@ router = APIRouter()
 
 @router.get("/me", response_model=s.Me)
 def get_me(user: User = allow("patient", "staff", "accountant", "doctor", "admin")):
-    return {"id": user.id, "name": user.name, "roles": user.roles, "patientId": user.patient_id,
+    return {"id": user.id, "name": user.own_name or user.name, "roles": user.roles, "patientId": user.patient_id,
             "staffId": user.staff_id}
 
 

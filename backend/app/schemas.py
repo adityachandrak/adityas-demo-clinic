@@ -21,6 +21,10 @@ When = Annotated[AwareDatetime, AfterValidator(sensible)]
 # [0-9] and not \d, which would also accept digits of other scripts.
 Id = Annotated[str, StringConstraints(pattern=r"^[0-9A-HJKMNP-TV-Z]{26}$")]
 Email = Annotated[str, StringConstraints(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=254)]
+# Goes to Amazon Cognito, which sends mail there, so it is stricter than an address that is only stored.
+AccountEmail = Annotated[str, StringConstraints(
+    pattern=r"^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63}){1,4}$", to_lower=True, max_length=254)]
+NewPassword = Annotated[str, Field(min_length=12, max_length=99)]
 Phone = Annotated[str, StringConstraints(pattern=r"^\+91[6-9][0-9]{9}$")]
 Month = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")]
 Paise = Annotated[int, Field(ge=0, le=100_000_000)]
@@ -90,6 +94,26 @@ class DemoSessionCreate(In):
 class DemoSession(Out):
     token: str
     expiresAt: datetime
+
+
+class AccountCreate(In):
+    name: text(80)
+    email: AccountEmail
+    password: NewPassword
+
+
+class AccountConfirm(In):
+    email: AccountEmail
+    code: Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")]
+
+
+class CodeRequest(In):
+    email: AccountEmail
+
+
+class SessionCreate(In):
+    email: AccountEmail
+    password: Annotated[str, Field(min_length=1, max_length=99)]
 
 
 class Me(Out):

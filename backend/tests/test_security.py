@@ -4,6 +4,7 @@ import base64
 import json
 import os
 import unittest
+from collections import defaultdict
 from unittest import mock
 
 import auth
@@ -33,7 +34,7 @@ class Security(Clinic):
             "no key named": f"{part({'alg': 'RS256'})}.{admin}.{signature}",
             "strange key name": f"{part({'alg': 'RS256', 'kid': ['x']})}.{admin}.{signature}",
             "nonsense": "...", "not text": "é.é.é"}
-        with mock.patch.object(auth, "_fetched", float("inf")):  # No new keys from the network.
+        with mock.patch.object(auth, "_fetched", defaultdict(lambda: float("inf"))):  # No new keys from the network.
             for name, token in forged.items():
                 self.assertEqual(call("GET", "/api/audit?date=2026-01-01", token=token)[0], 401, name)
 

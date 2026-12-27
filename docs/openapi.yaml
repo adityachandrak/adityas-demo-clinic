@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aditya's Demo Clinic API
-  version: 0.9.0
+  version: 0.10.0
   description: 'Portfolio demo. Not a real clinic; all data is fictional.
 
     `x-roles` lists who may call an operation. Ownership rules are in permissions.md.
@@ -1619,6 +1619,98 @@ paths:
           $ref: '#/components/responses/Invalid'
         '429':
           $ref: '#/components/responses/TooMany'
+  /accounts:
+    post:
+      tags:
+      - Account
+      operationId: createAccount
+      summary: Create a patient account and email a code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountCreate'
+      responses:
+        '202':
+          description: Accepted. The answer is the same when the address already has an account.
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+        '503':
+          $ref: '#/components/responses/NoEmail'
+  /accounts/codes:
+    post:
+      tags:
+      - Account
+      operationId: sendCodeAgain
+      summary: Email a new code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CodeRequest'
+      responses:
+        '202':
+          description: Accepted. The answer is the same when the address already has an account.
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+        '503':
+          $ref: '#/components/responses/NoEmail'
+  /accounts/confirmation:
+    post:
+      tags:
+      - Account
+      operationId: confirmAccount
+      summary: Prove the address with the emailed code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountConfirm'
+      responses:
+        '204':
+          description: Confirmed
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /sessions:
+    post:
+      tags:
+      - Account
+      operationId: signIn
+      summary: Sign in to an own account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionCreate'
+      responses:
+        '201':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemoSession'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooMany'
   /shifts:
     post:
       tags:
@@ -1831,6 +1923,12 @@ components:
             $ref: '#/components/schemas/Error'
     Unavailable:
       description: The AI service is off, out of free quota or not answering
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NoEmail:
+      description: The email could not be sent
       content:
         application/json:
           schema:
@@ -3116,6 +3214,65 @@ components:
         expiresAt:
           type: string
           format: date-time
+    AccountCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - email
+      - password
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        email:
+          type: string
+          maxLength: 254
+          pattern: ^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63}){1,4}$
+        password:
+          type: string
+          minLength: 12
+          maxLength: 99
+    AccountConfirm:
+      type: object
+      additionalProperties: false
+      required:
+      - email
+      - code
+      properties:
+        email:
+          type: string
+          maxLength: 254
+          pattern: ^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63}){1,4}$
+        code:
+          type: string
+          pattern: ^[0-9]{6}$
+    CodeRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - email
+      properties:
+        email:
+          type: string
+          maxLength: 254
+          pattern: ^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63}){1,4}$
+    SessionCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - email
+      - password
+      properties:
+        email:
+          type: string
+          maxLength: 254
+          pattern: ^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63}){1,4}$
+        password:
+          type: string
+          minLength: 1
+          maxLength: 99
     PurchaseOrderCreate:
       type: object
       additionalProperties: false

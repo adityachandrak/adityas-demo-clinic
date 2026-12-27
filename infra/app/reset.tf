@@ -19,6 +19,11 @@ data "aws_iam_policy_document" "reset" {
     ]
     resources = [aws_cognito_user_pool.clinic.arn]
   }
+
+  statement {
+    actions   = ["cognito-idp:ListUsers", "cognito-idp:AdminDeleteUser"]
+    resources = [aws_cognito_user_pool.members.arn]
+  }
 }
 
 resource "aws_iam_role" "reset" {
@@ -50,10 +55,11 @@ resource "aws_lambda_function" "reset" {
 
   environment {
     variables = {
-      TABLE_NAME    = aws_dynamodb_table.clinic.name
-      USER_POOL_ID  = aws_cognito_user_pool.clinic.id
-      DEMO_PASSWORD = local.demo_password
-      DB_ATTEMPTS   = "12" # The table is small, so a reset waits its turn.
+      TABLE_NAME      = aws_dynamodb_table.clinic.name
+      USER_POOL_ID    = aws_cognito_user_pool.clinic.id
+      MEMBERS_POOL_ID = aws_cognito_user_pool.members.id
+      DEMO_PASSWORD   = local.demo_password
+      DB_ATTEMPTS     = "12" # The table is small, so a reset waits its turn.
     }
   }
 

@@ -60,6 +60,12 @@ data "aws_iam_policy_document" "api" {
     resources = [aws_cognito_user_pool.clinic.arn]
   }
 
+  # Visitors' own accounts: sign in, and start again when an address was never confirmed.
+  statement {
+    actions   = ["cognito-idp:AdminInitiateAuth", "cognito-idp:AdminGetUser", "cognito-idp:AdminDeleteUser"]
+    resources = [aws_cognito_user_pool.members.arn]
+  }
+
   # The API may announce events, but only under its own name.
   statement {
     actions   = ["events:PutEvents"]
@@ -104,12 +110,15 @@ resource "aws_lambda_function" "api" {
 
   environment {
     variables = {
-      TABLE_NAME      = aws_dynamodb_table.clinic.name
-      REPORTS_BUCKET  = aws_s3_bucket.reports.id
-      USER_POOL_ID    = aws_cognito_user_pool.clinic.id
-      CLIENT_ID       = aws_cognito_user_pool_client.web.id
-      DEMO_PASSWORD   = local.demo_password
-      GEMINI_KEY_NAME = local.gemini_key_name
+      TABLE_NAME            = aws_dynamodb_table.clinic.name
+      REPORTS_BUCKET        = aws_s3_bucket.reports.id
+      USER_POOL_ID          = aws_cognito_user_pool.clinic.id
+      CLIENT_ID             = aws_cognito_user_pool_client.web.id
+      MEMBERS_POOL_ID       = aws_cognito_user_pool.members.id
+      MEMBERS_CLIENT_ID     = aws_cognito_user_pool_client.members.id
+      MEMBERS_CLIENT_SECRET = aws_cognito_user_pool_client.members.client_secret
+      DEMO_PASSWORD         = local.demo_password
+      GEMINI_KEY_NAME       = local.gemini_key_name
     }
   }
 

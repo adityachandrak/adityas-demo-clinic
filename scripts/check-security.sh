@@ -92,6 +92,15 @@ get "$SITE/api/services" -H 'origin: https://evil.example' > /dev/null
 ! grep -iq '^access-control-allow-origin' "$WORK/head"; result $? "other websites cannot read the API"
 grep -iq '^cache-control: *no-store' "$WORK/head"; result $? "API answers are never stored"
 
+echo "Making accounts"
+own="$(terraform -chdir=infra/app output -raw members_client_id)" || exit 1
+status="$(get "https://cognito-idp.ap-south-1.amazonaws.com/" -H 'content-type: application/x-amz-json-1.1' \
+  -H 'x-amz-target: AWSCognitoIdentityProviderService.SignUp' \
+  --data-raw "{\"ClientId\":\"$own\",\"Username\":\"check@example.com\",\"Password\":\"Not-a-password-1\"}")"
+[ "$status" = 400 ] && grep -q NotAuthorizedException "$WORK/body"; result $? "signing up around the API ($status)"
+status="$(api POST /accounts "" '{"name":"Test","email":"check@example.com","password":"Not-a-password-1","role":"admin"}')"
+[ "$status" = 400 ]; result $? "signing up as an admin ($status)"
+
 echo "Hostile input"
 status="$(api POST /appointments "$patient" '{"doctorId":"00000000000000000000000000","serviceId":"00000000000000000000000000","start":"9999-12-31T23:59:59Z"}')"
 [ "$status" = 400 ]; result $? "a date in the year 9999 ($status)"

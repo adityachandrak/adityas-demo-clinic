@@ -4,6 +4,7 @@ import json
 import os
 import time
 import urllib.request
+from collections import defaultdict
 from dataclasses import dataclass
 
 import jwt
@@ -13,7 +14,7 @@ import db
 
 ROLES = ("patient", "staff", "accountant", "doctor", "admin")
 _keys: dict = {}
-_fetched = 0.0
+_fetched: defaultdict[str, float] = defaultdict(float)
 
 
 @dataclass(frozen=True)
@@ -23,32 +24,47 @@ class User:
     roles: tuple[str, ...]
     patient_id: str | None = None
     staff_id: str | None = None
+    # What a visitor called themselves at sign-up. Only /me returns it; everything else sees the alias in `name`.
+    own_name: str | None = None
 
     def is_a(self, *roles: str) -> bool:
         return bool(set(roles) & set(self.roles))
 
 
-def issuer() -> str:
-    pool = os.environ["USER_POOL_ID"]
+def issuer(pool: str) -> str:
     return f"https://cognito-idp.{pool.split('_')[0]}.amazonaws.com/{pool}"
 
 
-def _signing_key(kid: str):
-    global _keys, _fetched
-    # Unknown key: fetch again, but at most once a minute.
-    if kid not in _keys and time.time() - _fetched > 60:
-        with urllib.request.urlopen(issuer() + "/.well-known/jwks.json", timeout=3) as answer:
-            _keys = {key["kid"]: jwt.PyJWK(key).key for key in json.load(answer)["keys"]}
-        _fetched = time.time()
+def doors() -> dict[str, str]:
+    """The two places a login may come from, and the app each was made for: the shared demo logins, and
+    the accounts that visitors create themselves."""
+    pairs = (("USER_POOL_ID", "CLIENT_ID"), ("MEMBERS_POOL_ID", "MEMBERS_CLIENT_ID"))
+    return {issuer(os.environ[pool]): os.environ[client] for pool, client in pairs if os.environ.get(pool)}
+
+
+def is_member(claims: dict) -> bool:
+    return bool(os.environ.get("MEMBERS_POOL_ID")) and claims["iss"] == issuer(os.environ["MEMBERS_POOL_ID"])
+
+
+def _signing_key(source: str, kid: str):
+    # Unknown key: fetch again, but at most once a minute from each door.
+    if kid not in _keys and time.time() - _fetched[source] > 60:
+        with urllib.request.urlopen(source + "/.well-known/jwks.json", timeout=3) as answer:
+            _keys.update({key["kid"]: jwt.PyJWK(key).key for key in json.load(answer)["keys"]})
+        _fetched[source] = time.time()
     return _keys[kid]
 
 
 def read_token(token: str) -> dict:
     """Accepts Cognito ID tokens only. Unlike access tokens they cannot be used
     to change the account itself, so a shared demo login stays intact."""
-    key = _signing_key(jwt.get_unverified_header(token)["kid"])
-    claims = jwt.decode(token, key, algorithms=["RS256"], audience=os.environ["CLIENT_ID"],
-                        issuer=issuer(), options={"require": ["exp", "iss", "aud", "sub"]})
+    # Read without trust, only to choose between our own two doors. Everything is checked right after.
+    source, allowed = jwt.decode(token, options={"verify_signature": False}).get("iss"), doors()
+    if not isinstance(source, str) or source not in allowed:
+        raise jwt.InvalidIssuerError("not one of ours")
+    key = _signing_key(source, jwt.get_unverified_header(token)["kid"])
+    claims = jwt.decode(token, key, algorithms=["RS256"], audience=allowed[source],
+                        issuer=source, options={"require": ["exp", "iss", "aud", "sub"]})
     if claims.get("token_use") != "id":
         raise jwt.InvalidTokenError("wrong token type")
     return claims
@@ -61,6 +77,11 @@ def signed_in(x_clinic_token: str = Header(default="", max_length=4096)) -> User
     except (jwt.PyJWTError, KeyError):
         raise HTTPException(401, "Please sign in again.") from None
     link = db.get(f"USER#{claims['sub']}", "LINK") or {}
+    if is_member(claims):
+        # Everyone who signs up is a patient. The nightly reset removes the link; signing in makes a new one.
+        if not link.get("member"):
+            raise HTTPException(401, "Please sign in again.")
+        return User(claims["sub"], link["name"], ("patient",), link["patientId"], own_name=claims.get("name"))
     roles = tuple(role for role in claims.get("cognito:groups", []) if role in ROLES)
     return User(claims["sub"], link.get("name", "New user"), roles, link.get("patientId"), link.get("staffId"))
 

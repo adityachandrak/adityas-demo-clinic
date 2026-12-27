@@ -220,13 +220,30 @@ def demo_logins(ids: dict) -> list[dict]:
     return links
 
 
+def old_accounts() -> int:
+    """Deletes the accounts visitors made more than a day ago. A demo has no reason to keep an address."""
+    pool = os.environ.get("MEMBERS_POOL_ID")
+    if not pool:
+        return 0
+    cognito, before, old = boto3.client("cognito-idp"), db.now() - timedelta(hours=24), []
+    for page in cognito.get_paginator("list_users").paginate(UserPoolId=pool, AttributesToGet=["sub"]):
+        old += [user["Username"] for user in page["Users"] if user["UserCreateDate"] < before]
+    for name in old:
+        try:
+            cognito.admin_delete_user(UserPoolId=pool, Username=name)
+        except cognito.exceptions.UserNotFoundException:
+            pass
+    return len(old)
+
+
 def handler(event, context):
     today = db.today()
     fresh, ids = rows(random.Random(str(today)), today)
     fresh += demo_logins(ids)
     table = db.table()
     # Logins are kept, so a real administrator's link survives a reset. So are today's limits.
-    keep = Attr("PK").begins_with("USER#") | Attr("PK").begins_with("COUNT#")
+    # A visitor's own link goes: it points at a patient record that is wiped too. Signing in makes both again.
+    keep = (Attr("PK").begins_with("USER#") & Attr("member").not_exists()) | Attr("PK").begins_with("COUNT#")
     scan, removed = {"ProjectionExpression": "PK, SK", "FilterExpression": ~keep}, 0
     with table.batch_writer() as batch:
         while True:
@@ -240,4 +257,4 @@ def handler(event, context):
     with table.batch_writer() as batch:
         for item in fresh:
             batch.put_item(Item=item)
-    return {"removed": removed, "written": len(fresh), "logins": len(ids)}
+    return {"removed": removed, "written": len(fresh), "logins": len(ids), "accounts_deleted": old_accounts()}

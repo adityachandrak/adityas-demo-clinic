@@ -24,6 +24,11 @@ output "user_pool_client_id" {
   value = aws_cognito_user_pool_client.web.id
 }
 
+output "members_client_id" {
+  description = "Useless without the secret; check-security.sh proves it."
+  value       = aws_cognito_user_pool_client.members.id
+}
+
 output "reset_function" {
   value = aws_lambda_function.reset.function_name
 }
