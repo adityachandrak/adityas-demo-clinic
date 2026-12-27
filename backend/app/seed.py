@@ -198,6 +198,14 @@ def rows(rng: random.Random, today) -> tuple[list[dict], dict]:
             out.append({"PK": f"JOB#{job}", "SK": f"APP#{key}", "id": key, "name": name, "stage": stage,
                         "email": f"{name.split()[0].lower()}@example.com", "phone": f"+91 00000 {900 + i:05d}",
                         "summary": "Two years of clinic experience. Fictional applicant."})
+
+    # The demo admin can try the approval on these. Real accounts wait for the owner; see roles.py.
+    for name, role in [("Nisha Kapoor (sample)", "doctor"), ("Rohan Das (sample)", "staff"),
+                       ("Pooja Iyer (sample)", "accountant")]:
+        key = new()
+        out.append({"PK": f"ROLE#{key}", "SK": "META", "GSI1PK": "ROLES", "GSI1SK": key, "id": key, "name": name,
+                    "role": role, "status": "pending", "createdAt": stamp(today - timedelta(days=1), 11),
+                    "sample": True})
     return out, ids
 
 
@@ -221,13 +229,17 @@ def demo_logins(ids: dict) -> list[dict]:
 
 
 def old_accounts() -> int:
-    """Deletes the accounts visitors made more than a day ago. A demo has no reason to keep an address."""
+    """Deletes the accounts visitors made more than a day ago. A demo has no reason to keep an address.
+    The owner's account stays."""
     pool = os.environ.get("MEMBERS_POOL_ID")
     if not pool:
         return 0
     cognito, before, old = boto3.client("cognito-idp"), db.now() - timedelta(hours=24), []
     for page in cognito.get_paginator("list_users").paginate(UserPoolId=pool, AttributesToGet=["sub"]):
         old += [user["Username"] for user in page["Users"] if user["UserCreateDate"] < before]
+    owners = {user["Username"] for user in
+              cognito.list_users_in_group(UserPoolId=pool, GroupName="owner", Limit=60)["Users"]} if old else set()
+    old = set(old) - owners
     for name in old:
         try:
             cognito.admin_delete_user(UserPoolId=pool, Username=name)

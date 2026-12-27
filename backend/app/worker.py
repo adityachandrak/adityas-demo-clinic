@@ -17,6 +17,7 @@ from tools import moment, rupees, spoken
 
 ACTOR = "automation"
 SUPPLIER = "Sample Dental Supplies"
+ROLE_MAILS_PER_DAY = 5
 
 
 def once(key: str, *actions: dict) -> bool:
@@ -123,6 +124,19 @@ def applied(key: str, detail: dict) -> None:
         once(key, feed("Hiring", f"A new application arrived for {job['title']}."))
 
 
+def role_requested(key: str, detail: dict) -> None:
+    item = db.get(f"ROLE#{detail['requestId']}", fresh=True)
+    if not item or not once(key, feed("Role request", f"{item['name']} asks to work as {item['role']}.")):
+        return
+    # The owner hears about it by email, but no visitor can fill their mailbox.
+    today = db.today()
+    if any(once(f"role-mail#{today}#{n}") for n in range(ROLE_MAILS_PER_DAY)):
+        boto3.client("sns").publish(
+            TopicArn=os.environ["ALERTS_TOPIC"], Subject="Demo clinic: someone asks for a role",
+            Message=f"{item['name']} asks to work as {item['role']}.\n\nSign in with your owner account and open Team to "
+                    "decide. The request disappears with tonight's reset.")
+
+
 # --- Every morning ----------------------------------------------------------------
 
 def morning(key: str, detail: dict) -> None:
@@ -166,7 +180,8 @@ def morning(key: str, detail: dict) -> None:
 
 RULES = {"appointment.booked": booked, "appointment.moved": moved, "appointment.cancelled": cancelled,
          "appointment.completed": completed, "appointment.no_show": missed, "invoice.paid": paid,
-         "stock.low": running_low, "job.applied": applied, "morning": morning}
+         "stock.low": running_low, "job.applied": applied, "role.requested": role_requested,
+         "morning": morning}
 
 
 def handler(event, context):

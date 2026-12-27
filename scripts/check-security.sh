@@ -107,6 +107,21 @@ status="$(api POST /me/deletion "$patient" '{"password":"Not-a-password-1"}')"
 status="$(api POST /accounts "" '{"name":"Test","email":"check@example.com","password":"Not-a-password-1","role":"admin"}')"
 [ "$status" = 400 ]; result $? "signing up as an admin ($status)"
 
+status="$(api POST /me/role-request "$admin" '{"role":"doctor"}')"
+[ "$status" = 403 ]; result $? "asking for a role with a shared login ($status)"
+status="$(api PATCH /role-requests/00000000000000000000000000 "$patient" '{"status":"approved"}')"
+[ "$status" = 403 ]; result $? "approving a role as a patient ($status)"
+get "$SITE/api/role-requests" -H "x-clinic-token: $admin" > /dev/null
+real="$(python3 -c '
+import json, sys
+print(next((r["id"] for r in json.load(open(sys.argv[1])) if not r["sample"]), ""))' "$WORK/body")"
+if [ -n "$real" ]; then
+  status="$(api PATCH "/role-requests/$real" "$admin" '{"status":"approved"}')"
+  [ "$status" = 403 ]; result $? "approving a real visitor as the open demo admin ($status)"
+else
+  echo "  --    no real request is waiting, so approving one as the demo admin was not tried"
+fi
+
 echo "Hostile input"
 status="$(api POST /appointments "$patient" '{"doctorId":"00000000000000000000000000","serviceId":"00000000000000000000000000","start":"9999-12-31T23:59:59Z"}')"
 [ "$status" = 400 ]; result $? "a date in the year 9999 ($status)"

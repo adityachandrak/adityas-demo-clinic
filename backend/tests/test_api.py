@@ -32,6 +32,7 @@ import db  # noqa: E402
 import main  # noqa: E402
 import public  # noqa: E402
 import reports  # noqa: E402
+import roles  # noqa: E402
 import seed  # noqa: E402
 
 ROLES = auth.ROLES
@@ -142,6 +143,7 @@ def make_aws():
     members = cognito.create_user_pool(PoolName="clinic-members", UsernameAttributes=["email"], Policies={
         "PasswordPolicy": {"MinimumLength": 12, "RequireLowercase": True, "RequireUppercase": True,
                            "RequireNumbers": True, "RequireSymbols": False}})["UserPool"]["Id"]
+    cognito.create_group(UserPoolId=members, GroupName="owner")
     own = cognito.create_user_pool_client(UserPoolId=members, ClientName="api", GenerateSecret=True, ExplicitAuthFlows=[
         "ALLOW_ADMIN_USER_PASSWORD_AUTH"])["UserPoolClient"]
     os.environ |= {"USER_POOL_ID": pool, "CLIENT_ID": client, "MEMBERS_POOL_ID": members,
@@ -233,7 +235,7 @@ class Api(Clinic):
 
     def test_shapes_match_the_contract(self):
         contract, app = yaml.safe_load((ROOT / "docs/openapi.yaml").read_text()), main.FastAPI()
-        for module in (public, accounts, account_settings, main.appointments, main.patients, reports, main.finance,
+        for module in (public, accounts, account_settings, roles, main.appointments, main.patients, reports, main.finance,
                        main.stock, main.people, main.assistant, main.automation):
             app.include_router(module.router, prefix="/api")
         live = app.openapi()

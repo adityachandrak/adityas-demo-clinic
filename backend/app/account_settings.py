@@ -12,22 +12,17 @@ from fastapi import APIRouter, Depends, HTTPException
 
 import accounts
 import db
+import roles
 import schemas as s
 from appointments import day_key
-from auth import User, allow
+from auth import User
 from schedule import DAYS_AHEAD, lock_keys
 
 router = APIRouter(prefix="/me")
 AT_ONCE = 50  # DynamoDB takes at most 100 changes in one transaction.
 
 
-def _owner(user: User = allow("patient")) -> User:
-    if not user.account:
-        raise HTTPException(403, "The shared demo logins have no account settings.")
-    return user
-
-
-Owner = Depends(_owner)
+Owner = Depends(roles.own_account)
 
 
 def confirm_password(user: User, password: str) -> dict:
@@ -47,11 +42,7 @@ def prefer_app(access: str, on: bool) -> None:
 
 @router.get("/authenticator", response_model=s.Authenticator)
 def get_authenticator(user: User = Owner):
-    try:
-        known = accounts.cognito().admin_get_user(UserPoolId=os.environ["MEMBERS_POOL_ID"], Username=user.account)
-    except ClientError as error:
-        raise accounts.explain(error) from None
-    return {"active": "SOFTWARE_TOKEN_MFA" in known.get("UserMFASettingList", [])}
+    return {"active": roles.has_app(user)}
 
 
 @router.post("/authenticator", response_model=s.AuthenticatorSetup, status_code=201)
@@ -89,6 +80,8 @@ def turn_on_authenticator(body: s.SecondStepCode, user: User = Owner):
 
 @router.post("/authenticator/removal", status_code=204)
 def turn_off_authenticator(body: s.PasswordAndCode, user: User = Owner):
+    if user.owner or roles.open_request(user):
+        raise HTTPException(409, "The clinic's team must keep the app on. Give up your role or request first.")
     answer = confirm_password(user, body.password)
     if "AuthenticationResult" in answer:
         raise HTTPException(409, "No authenticator app is on.")
@@ -122,7 +115,10 @@ def everything_about(patient_id: str) -> list[dict]:
 def delete_account(body: s.PasswordCheck, user: User = Owner):
     """Everything at once and for good. If a step fails, the account is still there to try again."""
     confirm_password(user, body.password)
+    request = roles.current(user)
     gone = everything_about(user.patient_id)
+    if request:
+        gone += [db.delete(request["PK"], "META"), *roles.off_the_team(request.get("staffId"))]
     for first in range(0, len(gone), AT_ONCE):
         db.write(*gone[first:first + AT_ONCE])
     try:

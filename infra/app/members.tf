@@ -42,6 +42,14 @@ resource "aws_cognito_user_pool" "members" {
   }
 }
 
+# Who may approve role requests from real accounts. The API cannot add anyone: only scripts/set-owner.sh can, with a
+# person's own AWS login. The nightly reset keeps these accounts.
+resource "aws_cognito_user_group" "owner" {
+  name         = "owner"
+  description  = "Runs this site"
+  user_pool_id = aws_cognito_user_pool.members.id
+}
+
 resource "aws_cognito_user_pool_client" "members" {
   name         = "api"
   user_pool_id = aws_cognito_user_pool.members.id

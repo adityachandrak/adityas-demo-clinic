@@ -71,3 +71,11 @@ export const words = (code: string) => {
   const text = code.replace(/[._]/g, " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
+
+/** What the clinic calls the people who work there. */
+export const JOBS = {
+  staff: "Front desk",
+  accountant: "Accountant",
+  doctor: "Doctor",
+  admin: "Admin",
+} as const;

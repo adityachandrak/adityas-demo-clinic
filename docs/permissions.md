@@ -1,6 +1,6 @@
 # Permissions
 
-Roles are Cognito groups. The API checks the role **and** record ownership on every request;
+Demo roles are Cognito groups; a visitor's role is in our database, and only the owner can give one. The API checks the role **and** record ownership on every request;
 hiding a button in the UI is never the control. Anything not listed is denied.
 
 | Area | Patient | Staff | Accountant | Doctor | Admin |
@@ -16,6 +16,7 @@ hiding a button in the UI is never the control. Anything not listed is denied.
 | Medicine and stock | None | Read, write | Read | Read | Read, write |
 | Purchase orders | None | Draft | Read | None | Approve |
 | Staff, shifts, leave | None | Own: read, request leave | Own: read, request leave | Own: read, request leave | All: read, write |
+| Requests to work here | Own: ask, take back | Own: give up the role | Own: give up the role | Own: give up the role | Demo admin: decide on samples. Owner: decide on all |
 | Hiring | None | None | None | None | Read, write. Added jobs never appear on the public page |
 | AI assistant | Chat, voice call | Chat | None | Chat | Chat |
 | Messages from automation | Own: read | None | None | None | None |
@@ -24,8 +25,16 @@ hiding a button in the UI is never the control. Anything not listed is denied.
 
 ## Rules
 
-- Visitors may use the one-click demo logins, or make an account of their own. Whoever signs up is a patient. No request
-  can ask for another role, and a role written inside such a login is ignored.
+- Visitors may use the one-click demo logins, or make an account of their own. Whoever signs up is a patient. A role
+  written inside such a login is ignored.
+- An own account with the authenticator app on can ask to work as front desk, doctor or accountant, never as admin. Asking
+  opens nothing. Only the owner can say yes, then the person must sign in again with the app's code.
+- The demo Admin is open to everyone, so it gets `403` for a real person's request. Otherwise a visitor could approve
+  themselves. It decides on three fictional samples, which shows the same steps.
+- The owner is an own account in the Cognito group `owner`. Only `scripts/set-owner.sh`, with an AWS admin login, can put
+  an account there. The API has no permission to do it, so no bug in the API can either.
+- A role ends when its owner gives it up, when the clinic's owner ends it, or at the nightly reset. It counts from the next
+  click. While someone has a role or an open request, the authenticator app cannot be turned off.
 - Own accounts live in a separate Cognito user pool that cannot touch the demo logins. An account works only after the
   emailed code. The app secret stays in the API, so nobody can go around the limits by talking to Cognito directly.
 - The clinic's database never holds the name or email of someone who signed up. Everyone else, the AI included, sees
@@ -43,7 +52,7 @@ hiding a button in the UI is never the control. Anything not listed is denied.
   the owner's. It never sends anything to an address that a visitor typed.
 - Phone numbers, emails and dates of birth are never sent to the AI.
 - Public demo logins see fictional data only, cannot manage users, and are reset nightly.
-- The real Admin account requires MFA and is separate from the demo Admin.
+- The owner's account requires the authenticator app and is separate from the demo Admin.
 - Because anyone can open the demo Admin, a job applicant's email and phone are masked before saving, and
   no API returns contact-form messages. They are deleted at the nightly reset.
 - One visitor can make 300 changes, ask for 5 emailed codes, send 40 assistant messages and start 6 calls a day. The visitor is counted by a

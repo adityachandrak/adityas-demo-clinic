@@ -56,6 +56,11 @@ call POST /sessions "" '{"email":"check@example.com","password":"Not-a-password-
 call POST /accounts/password "" '{"email":"check@example.com","code":"000000","password":"Not-a-password-1"}'; expect 400 "new password with a wrong code: refused"
 call POST /sessions/code "" '{"ticket":"made-up","code":"000000"}'; expect 401 "app code without the password: refused"
 call GET /me/authenticator "$patient"; expect 403 "shared login has no account settings"
+call GET /role-requests "$patient"; expect 403 "patient cannot see who asks for a role"
+call GET /role-requests "$admin"
+[ "$(read_json 'any(r["sample"] for r in d) and not any(r["canDecide"] for r in d if not r["sample"])')" = True ] ||
+  status="$status, but the wrong ones"
+expect 200 "demo admin can decide on samples only"
 
 echo "Permissions"
 call GET /me ""; expect 401 "no login: refused"

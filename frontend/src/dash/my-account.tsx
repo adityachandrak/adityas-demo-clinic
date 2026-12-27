@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { encode } from "uqr";
-import { api, type Authenticator, type AuthenticatorSetup } from "../api";
-import { FormButton, Loading, Panel, Problem, useAction, useClinic, useData } from "./ui";
+import { api, type Authenticator, type AuthenticatorSetup, type MyRole } from "../api";
+import { JOBS } from "../format";
+import { Act, FormButton, Loading, Panel, Problem, useAction, useClinic, useData } from "./ui";
 
 /** The key as a QR code. It is drawn here in the page, because the key must not reach any other service. */
 function QrCode({ text }: { text: string }) {
@@ -153,12 +154,76 @@ function SecondFactor() {
   );
 }
 
+const NEWS = {
+  pending: "Waiting for the clinic's owner. Until they say yes, you stay a patient.",
+  approved: "Approved. This lasts until tonight's reset.",
+  declined: "The owner said no. You are still a patient.",
+  ended: "This role has ended. You are a patient again.",
+};
+
+function Work({ onRole }: { onRole: () => void }) {
+  const { role } = useClinic();
+  const { data, problem, load } = useData<MyRole>("/me/role-request");
+  if (!data) return <Loading problem={problem} retry={load} />;
+  if (role === "admin")
+    return (
+      <Panel title="Work at the clinic">
+        <p>You are the owner. Requests from visitors wait for you under Team.</p>
+      </Panel>
+    );
+  const { request } = data;
+  const open = request?.status === "pending" || request?.status === "approved";
+  return (
+    <Panel
+      title="Work at the clinic"
+      hint="Ask to try the front desk's, a doctor's or the accountant's screens. Only the owner can say yes, and you need the authenticator app. Nobody can ask to be an admin."
+    >
+      {request && (
+        <p role="status">
+          <b>{JOBS[request.role]}:</b> {NEWS[request.status]}
+        </p>
+      )}
+      {open ? (
+        <Act
+          label={request.status === "pending" ? "Take back my request" : "Give up this role"}
+          work={async (token) => {
+            await api("POST", "/me/role-request/withdrawal", { token });
+            await load();
+            onRole();
+          }}
+        />
+      ) : (
+        <FormButton
+          label="Ask for a role"
+          save="Send request"
+          onSave={async (body, token) => {
+            await api("POST", "/me/role-request", { token, body });
+            await load();
+          }}
+        >
+          <label>
+            Role
+            <select name="role">
+              {(["staff", "doctor", "accountant"] as const).map((id) => (
+                <option key={id} value={id}>
+                  {JOBS[id]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </FormButton>
+      )}
+    </Panel>
+  );
+}
+
 /** Settings of an account the visitor made. The shared demo logins never see this. */
-export function MyAccount({ onDeleted }: { onDeleted: () => void }) {
+export function MyAccount({ onDeleted, onRole }: { onDeleted: () => void; onRole: () => void }) {
   const { me } = useClinic();
   return (
     <>
       <SecondFactor />
+      <Work onRole={onRole} />
       <Panel title="Password">
         <p>To change it, sign out, press Sign in and then Forgot password. We email you a code.</p>
       </Panel>

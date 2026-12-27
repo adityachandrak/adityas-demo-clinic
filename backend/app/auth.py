@@ -13,6 +13,7 @@ from fastapi import Depends, Header, HTTPException
 import db
 
 ROLES = ("patient", "staff", "accountant", "doctor", "admin")
+ON_REQUEST = ("staff", "accountant", "doctor")  # What an approved visitor can become. Never admin.
 _keys: dict = {}
 _fetched: defaultdict[str, float] = defaultdict(float)
 
@@ -28,6 +29,8 @@ class User:
     own_name: str | None = None
     # The Cognito user name of an account the visitor made. Empty for the shared demo logins, which nobody may change.
     account: str | None = None
+    # The person who runs this site, not the demo admin that everyone can open. Set by scripts/set-owner.sh only.
+    owner: bool = False
 
     def is_a(self, *roles: str) -> bool:
         return bool(set(roles) & set(self.roles))
@@ -80,12 +83,15 @@ def signed_in(x_clinic_token: str = Header(default="", max_length=4096)) -> User
         raise HTTPException(401, "Please sign in again.") from None
     link = db.get(f"USER#{claims['sub']}", "LINK") or {}
     if is_member(claims):
-        # Everyone who signs up is a patient. The nightly reset removes the link; signing in makes a new one.
+        # Everyone who signs up is a patient until the owner approves another role, which is kept in our database and
+        # never in the login. The nightly reset removes the link; signing in makes a new one, as a patient.
         # A new password ends every session that began before it.
         if not link.get("member") or claims["iat"] < link.get("since", 0):
             raise HTTPException(401, "Please sign in again.")
-        return User(claims["sub"], link["name"], ("patient",), link["patientId"], own_name=claims.get("name"),
-                    account=claims["cognito:username"])
+        owner = "owner" in claims.get("cognito:groups", [])
+        role = "admin" if owner else link["role"] if link.get("role") in ON_REQUEST else "patient"
+        return User(claims["sub"], link["name"], (role,), link["patientId"], link.get("staffId") or None,
+                    own_name=claims.get("name"), account=claims["cognito:username"], owner=owner)
     roles = tuple(role for role in claims.get("cognito:groups", []) if role in ROLES)
     return User(claims["sub"], link.get("name", "New user"), roles, link.get("patientId"), link.get("staffId"))
 

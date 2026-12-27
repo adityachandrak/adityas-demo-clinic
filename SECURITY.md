@@ -17,6 +17,8 @@ Everything in the demo is fictional. If you find real personal details in it, pl
 | Someone learns an own account's password | An authenticator app can be turned on; a wrong or used code is refused, and a new password does not switch the app off | `test_accounts.py`, `clinic.spec.js` |
 | A thief is still signed in after the owner changes the password | A new password ends every older session | `test_accounts.py` |
 | Someone finds a signed-in browser | Turning the app on or off, and deleting the account, ask for the password again | `test_accounts.py` |
+| Someone opens the demo admin and approves their own request | The open demo admin can decide on samples only. Real requests need the owner, whom only an AWS admin can appoint | `test_roles.py`, `clinic.spec.js` |
+| An approved account is taken over | The role needs the authenticator app, which stays on, and the first session with the role starts with its code. It ends at night | `test_roles.py` |
 | Someone signs up as staff or admin | Every new account is a patient; unknown fields are refused | `test_accounts.py`, `check-security.sh` |
 | The open demo admin reads visitors' names and emails | The database holds only an alias | `test_accounts.py` |
 | A patient opens another patient's record | Ownership check; the answer is 404, so it does not confirm the record exists | `test_api.py`, `check-api.sh` |
@@ -35,7 +37,7 @@ Everything in the demo is fictional. If you find real personal details in it, pl
 
 - **Demo logins are public on purpose.** Anyone can be the demo admin, so visitors can see and change each other's
   fictional entries until the nightly reset. A real clinic would need personal logins with a second factor.
-- **A second factor is a choice for own accounts, not a rule.** They hold no real data and are deleted within two days.
+- **A second factor is a choice for patients.** The owner and everyone with a role must have it. Patient accounts hold no real data and are deleted within two days.
   Whoever loses the phone with the authenticator app cannot sign in; the account goes at night, or a new one can be made
   with another address.
 - **Deleting an account** keeps an audit entry with ids only. AI chats end after a day, and uploads within two days.
