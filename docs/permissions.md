@@ -30,7 +30,11 @@ hiding a button in the UI is never the control. Anything not listed is denied.
   emailed code. The app secret stays in the API, so nobody can go around the limits by talking to Cognito directly.
 - The clinic's database never holds the name or email of someone who signed up. Everyone else, the AI included, sees
   "Visitor" and four characters. The nightly reset deletes accounts older than 24 hours.
-- Signing up, asking for a code and a wrong password give the same answer whether or not the address has an account.
+- Only the owner of an own account can turn its authenticator app on or off, or delete the account, and must type the
+  password again. The shared demo logins get `403`.
+- A new password needs the emailed code. It ends every older session and leaves the authenticator app on.
+- The browser never gets the Cognito access token. During setup and sign-in it carries a sealed ticket it cannot read.
+- Signing up, asking for a code, forgetting a password and a wrong password give the same answer whether or not the address has an account.
 - A patient asking for another patient's record gets `404`, so the API does not confirm it exists.
 - Reading a clinical record writes an audit entry, not only changing it.
 - The AI assistant runs the same API functions as the signed-in user, with that user's role and ownership checks,

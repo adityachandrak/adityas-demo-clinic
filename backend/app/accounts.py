@@ -1,4 +1,4 @@
-"""Accounts that visitors create themselves: sign up, prove the email address, sign in.
+"""Accounts that visitors create themselves: sign up, prove the email address, sign in, choose a new password.
 
 Amazon Cognito keeps the passwords, sends the codes and stops guessing. Its app secret stays here, so the only way
 to sign up is through this API and its limits. Every new account is a patient; nobody can ask for another role.
@@ -7,6 +7,7 @@ to sign up is through this API and its limits. Every new account is a patient; n
 import base64
 import hashlib
 import hmac
+import json
 import os
 import re
 from datetime import timedelta
@@ -14,7 +15,9 @@ from datetime import timedelta
 import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
+from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
 
 import db
 import finance
@@ -27,6 +30,8 @@ router = APIRouter()
 # Cognito sends 50 free emails a day for the whole AWS account, and its day starts at 09:00 UTC.
 EMAILS_PER_DAY = 40
 EMAILS_PER_VISITOR = 5
+TICKET_SECONDS = 600
+WRONG_APP_CODE = "That code is wrong or already used. Wait for the next one in your authenticator app."
 _client = None
 
 PROBLEMS = {
@@ -69,6 +74,55 @@ def explain(error: ClientError) -> HTTPException:
     return HTTPException(*PROBLEMS[code_of(error)])
 
 
+def strong(password: str) -> None:
+    """Cognito checks this too, but by then the try has used up an email or a code."""
+    if not all(re.search(kind, password) for kind in ("[a-z]", "[A-Z]", "[0-9]")):
+        raise HTTPException(*PROBLEMS["InvalidPasswordException"])
+
+
+def _box() -> Fernet:
+    key = hmac.new(os.environ["MEMBERS_CLIENT_SECRET"].encode(), b"tickets", hashlib.sha256).digest()
+    return Fernet(base64.urlsafe_b64encode(key))
+
+
+def seal(purpose: str, **values) -> str:
+    """Something the browser must bring back but may not read, because it could change the account itself."""
+    return _box().encrypt(json.dumps({"for": purpose, **values}).encode()).decode()
+
+
+def unseal(purpose: str, ticket: str) -> dict | None:
+    """None if it is too old, made up, or meant for something else."""
+    try:
+        values = json.loads(_box().decrypt(ticket.encode(), ttl=TICKET_SECONDS))
+    except InvalidToken:
+        return None
+    return values if values["for"] == purpose else None
+
+
+def check_password(name: str, password: str) -> dict:
+    """Cognito's answer: the tokens, or a question for the code from the authenticator app."""
+    proof = app(name)
+    return cognito().admin_initiate_auth(
+        UserPoolId=os.environ["MEMBERS_POOL_ID"], ClientId=proof["ClientId"], AuthFlow="ADMIN_USER_PASSWORD_AUTH",
+        AuthParameters={"USERNAME": name, "PASSWORD": password, "SECRET_HASH": proof["SecretHash"]})
+
+
+def check_app_code(name: str, session: str, code: str) -> dict:
+    """The tokens. `name` must be Cognito's own user name here; an email address is refused."""
+    proof = app(name)
+    try:
+        return cognito().admin_respond_to_auth_challenge(
+            UserPoolId=os.environ["MEMBERS_POOL_ID"], ClientId=proof["ClientId"], ChallengeName="SOFTWARE_TOKEN_MFA",
+            Session=session, ChallengeResponses={"USERNAME": name, "SOFTWARE_TOKEN_MFA_CODE": code,
+                                                 "SECRET_HASH": proof["SecretHash"]})["AuthenticationResult"]
+    except ClientError as error:
+        if code_of(error) in ("CodeMismatchException", "ExpiredCodeException"):
+            raise HTTPException(400, WRONG_APP_CODE) from None
+        if code_of(error) in ("NotAuthorizedException", "UserNotFoundException", "SoftwareTokenMFANotFoundException"):
+            raise HTTPException(401, "That took too long. Please sign in again.") from None
+        raise explain(error) from None
+
+
 def one_email(request: Request) -> None:
     """Counts an email before it is sent, first for this visitor and then for everyone."""
     if not share(request, "codes", EMAILS_PER_VISITOR):
@@ -80,9 +134,7 @@ def one_email(request: Request) -> None:
 @router.post("/accounts", status_code=202)
 def create_account(body: s.AccountCreate, request: Request):
     """The answer is the same whether or not the address already has an account."""
-    if not all(re.search(kind, body.password) for kind in ("[a-z]", "[A-Z]", "[0-9]")):
-        # Cognito would say so too, but by then the try has used up one of the visitor's emails.
-        raise HTTPException(*PROBLEMS["InvalidPasswordException"])
+    strong(body.password)
     one_email(request)
     pool, details = os.environ["MEMBERS_POOL_ID"], {
         "Username": body.email, "Password": body.password,
@@ -121,6 +173,39 @@ def confirm_account(body: s.AccountConfirm):
         raise explain(error) from None
 
 
+@router.post("/accounts/password-codes", status_code=202)
+def forgot_password(body: s.CodeRequest, request: Request):
+    """The answer is the same whether or not the address has an account."""
+    one_email(request)
+    try:
+        cognito().forgot_password(**app(body.email), Username=body.email)
+    except ClientError as error:
+        # Unknown, or never confirmed.
+        if code_of(error) not in ("UserNotFoundException", "InvalidParameterException", "NotAuthorizedException"):
+            raise explain(error) from None
+
+
+@router.post("/accounts/password", status_code=204)
+def reset_password(body: s.PasswordReset):
+    """A new password for whoever can read the address's email. The authenticator app, if any, stays on."""
+    strong(body.password)
+    started = int(db.now().timestamp())
+    try:
+        cognito().confirm_forgot_password(**app(body.email), Username=body.email, ConfirmationCode=body.code,
+                                          Password=body.password)
+        user = cognito().admin_get_user(UserPoolId=os.environ["MEMBERS_POOL_ID"], Username=body.email)
+    except ClientError as error:
+        if code_of(error) in ("UserNotFoundException", "NotAuthorizedException", "InvalidParameterException"):
+            raise HTTPException(*PROBLEMS["CodeMismatchException"]) from None
+        raise explain(error) from None
+    member = next(a["Value"] for a in user["UserAttributes"] if a["Name"] == "sub")
+    try:
+        # Whoever is still signed in with the old password is out.
+        db.write(db.update(f"USER#{member}", "LINK", since=started))
+    except db.Conflict:
+        pass  # Never signed in since the last reset, so there is nothing to end.
+
+
 def welcome(member: str) -> None:
     """A patient record under an alias, with a sample bill. The team's demo logins are open to everyone, so
     neither the name nor the address of a real visitor may reach the clinic's database."""
@@ -142,16 +227,28 @@ def welcome(member: str) -> None:
         pass  # A second tab signed in at the same moment and made it first.
 
 
-@router.post("/sessions", response_model=s.DemoSession, status_code=201)
-def sign_in(body: s.SessionCreate):
+def open_session(result: dict) -> dict:
     """Only the ID token is returned; see auth.read_token."""
-    proof = app(body.email)
-    try:
-        answer = cognito().admin_initiate_auth(
-            UserPoolId=os.environ["MEMBERS_POOL_ID"], ClientId=proof["ClientId"], AuthFlow="ADMIN_USER_PASSWORD_AUTH",
-            AuthParameters={"USERNAME": body.email, "PASSWORD": body.password, "SECRET_HASH": proof["SecretHash"]})
-    except ClientError as error:
-        raise explain(error) from None
-    result = answer["AuthenticationResult"]
     welcome(read_token(result["IdToken"])["sub"])
     return {"token": result["IdToken"], "expiresAt": db.now() + timedelta(seconds=result["ExpiresIn"])}
+
+
+@router.post("/sessions", response_model=s.DemoSession, status_code=201, responses={202: {"model": s.SecondStep}})
+def sign_in(body: s.SessionCreate):
+    try:
+        answer = check_password(body.email, body.password)
+        if "AuthenticationResult" not in answer:
+            user = cognito().admin_get_user(UserPoolId=os.environ["MEMBERS_POOL_ID"], Username=body.email)
+            return JSONResponse({"ticket": seal("sign-in", name=user["Username"], session=answer["Session"])}, 202)
+    except ClientError as error:
+        raise explain(error) from None
+    return open_session(answer["AuthenticationResult"])
+
+
+@router.post("/sessions/code", response_model=s.DemoSession, status_code=201)
+def finish_sign_in(body: s.SecondStepCode):
+    """The second step, for accounts with an authenticator app. Cognito stops guessing."""
+    ticket = unseal("sign-in", body.ticket)
+    if not ticket:
+        raise HTTPException(401, "That took too long. Please sign in again.")
+    return open_session(check_app_code(ticket["name"], ticket["session"], body.code))

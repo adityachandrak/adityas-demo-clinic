@@ -1,10 +1,11 @@
 openapi: 3.1.0
 info:
   title: Aditya's Demo Clinic API
-  version: 0.10.0
+  version: 0.11.0
   description: 'Portfolio demo. Not a real clinic; all data is fictional.
 
-    `x-roles` lists who may call an operation. Ownership rules are in permissions.md.
+    `x-roles` lists who may call an operation. Ownership rules are in permissions.md. `x-own-account`: only accounts
+    that visitors made, never the shared demo logins.
 
     Every operation that changes something counts towards a daily share per visitor.'
 servers:
@@ -1683,6 +1684,48 @@ paths:
           $ref: '#/components/responses/Invalid'
         '429':
           $ref: '#/components/responses/TooMany'
+  /accounts/password-codes:
+    post:
+      tags:
+      - Account
+      operationId: forgotPassword
+      summary: Email a code for a new password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CodeRequest'
+      responses:
+        '202':
+          description: Accepted. The answer is the same when the address has no account.
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+        '503':
+          $ref: '#/components/responses/NoEmail'
+  /accounts/password:
+    post:
+      tags:
+      - Account
+      operationId: resetPassword
+      summary: Choose a new password with the emailed code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordReset'
+      responses:
+        '204':
+          description: Changed. Every older session has ended.
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
   /sessions:
     post:
       tags:
@@ -1703,10 +1746,178 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DemoSession'
+        '202':
+          description: The password is right. Now the code from the authenticator app.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecondStep'
         '400':
           $ref: '#/components/responses/Invalid'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /sessions/code:
+    post:
+      tags:
+      - Account
+      operationId: finishSignIn
+      summary: Sign in with the code from the authenticator app
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SecondStepCode'
+      responses:
+        '201':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemoSession'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /me/authenticator:
+    get:
+      tags:
+      - Account
+      operationId: getAuthenticator
+      summary: Is an authenticator app on?
+      x-roles:
+      - patient
+      x-own-account: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Authenticator'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    post:
+      tags:
+      - Account
+      operationId: startAuthenticator
+      summary: A new key for an authenticator app
+      x-roles:
+      - patient
+      x-own-account: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordCheck'
+      responses:
+        '201':
+          description: Not on yet; send back a code made with it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticatorSetup'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    put:
+      tags:
+      - Account
+      operationId: turnOnAuthenticator
+      summary: Turn the authenticator app on
+      x-roles:
+      - patient
+      x-own-account: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SecondStepCode'
+      responses:
+        '204':
+          description: The app is on
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /me/authenticator/removal:
+    post:
+      tags:
+      - Account
+      operationId: turnOffAuthenticator
+      summary: Turn the authenticator app off
+      x-roles:
+      - patient
+      x-own-account: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordAndCode'
+      responses:
+        '204':
+          description: The app is off
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /me/deletion:
+    post:
+      tags:
+      - Account
+      operationId: deleteAccount
+      summary: Delete my account and everything in it
+      x-roles:
+      - patient
+      x-own-account: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordCheck'
+      responses:
+        '204':
+          description: Deleted
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
         '429':
@@ -3258,6 +3469,101 @@ components:
           type: string
           maxLength: 254
           pattern: ^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63}){1,4}$
+    PasswordReset:
+      type: object
+      additionalProperties: false
+      required:
+      - email
+      - code
+      - password
+      properties:
+        email:
+          type: string
+          maxLength: 254
+          pattern: ^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63}){1,4}$
+        code:
+          type: string
+          pattern: ^[0-9]{6}$
+        password:
+          type: string
+          minLength: 12
+          maxLength: 99
+    SecondStep:
+      type: object
+      description: Good for a few minutes, together with a code from the app.
+      additionalProperties: false
+      required:
+      - ticket
+      properties:
+        ticket:
+          type: string
+          minLength: 1
+          maxLength: 8000
+          pattern: ^[A-Za-z0-9_=-]+$
+    SecondStepCode:
+      type: object
+      additionalProperties: false
+      required:
+      - ticket
+      - code
+      properties:
+        ticket:
+          type: string
+          minLength: 1
+          maxLength: 8000
+          pattern: ^[A-Za-z0-9_=-]+$
+        code:
+          type: string
+          pattern: ^[0-9]{6}$
+    PasswordCheck:
+      type: object
+      additionalProperties: false
+      required:
+      - password
+      properties:
+        password:
+          type: string
+          minLength: 1
+          maxLength: 99
+    PasswordAndCode:
+      type: object
+      additionalProperties: false
+      required:
+      - password
+      - code
+      properties:
+        password:
+          type: string
+          minLength: 1
+          maxLength: 99
+        code:
+          type: string
+          pattern: ^[0-9]{6}$
+    Authenticator:
+      type: object
+      additionalProperties: false
+      required:
+      - active
+      properties:
+        active:
+          type: boolean
+    AuthenticatorSetup:
+      type: object
+      additionalProperties: false
+      required:
+      - secret
+      - ticket
+      properties:
+        secret:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[A-Z2-7]+$
+        ticket:
+          type: string
+          minLength: 1
+          maxLength: 8000
+          pattern: ^[A-Za-z0-9_=-]+$
     SessionCreate:
       type: object
       additionalProperties: false

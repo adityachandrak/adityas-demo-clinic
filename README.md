@@ -94,6 +94,7 @@ k8s/               The API on Kubernetes, tested in CI
 9. [docs/PHASE-9.md](docs/PHASE-9.md): testing and security.
 10. [docs/PHASE-10.md](docs/PHASE-10.md): presenting it.
 11. [docs/PHASE-11.md](docs/PHASE-11.md): visitors' own accounts, with a code by email.
+12. [docs/PHASE-12.md](docs/PHASE-12.md): forgot password, authenticator app and delete my account.
 
 ## Design documents
 

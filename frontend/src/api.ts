@@ -29,6 +29,8 @@ export type ProposedAction = Schemas["ProposedAction"];
 export type Call = Schemas["Call"];
 export type Message = Schemas["Message"];
 export type AutomationRun = Schemas["AutomationRun"];
+export type Authenticator = Schemas["Authenticator"];
+export type AuthenticatorSetup = Schemas["AuthenticatorSetup"];
 export type Role = Me["roles"][number];
 
 export class ApiError extends Error {
@@ -107,9 +109,16 @@ export async function signIn(role: Role): Promise<Session> {
   return keep({ role, ...(await api<Schemas["DemoSession"]>("POST", "/demo-session", { body: { role } })) });
 }
 
-/** Everyone who signs up is a patient, so the role is known. */
-export async function signInOwn(email: string, password: string): Promise<Session> {
-  const fresh = await api<Schemas["DemoSession"]>("POST", "/sessions", { body: { email, password } });
+/** Everyone who signs up is a patient, so the role is known. A ticket means: now the authenticator's code. */
+export async function signInOwn(email: string, password: string): Promise<Session | { ticket: string }> {
+  const fresh = await api<Schemas["DemoSession"] | Schemas["SecondStep"]>("POST", "/sessions", {
+    body: { email, password },
+  });
+  return "ticket" in fresh ? fresh : keep({ role: "patient", ...fresh, own: true });
+}
+
+export async function finishSignIn(ticket: string, code: string): Promise<Session> {
+  const fresh = await api<Schemas["DemoSession"]>("POST", "/sessions/code", { body: { ticket, code } });
   return keep({ role: "patient", ...fresh, own: true });
 }
 

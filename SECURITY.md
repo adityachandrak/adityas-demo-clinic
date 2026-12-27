@@ -14,6 +14,9 @@ Everything in the demo is fictional. If you find real personal details in it, pl
 | Someone changes their role in the login token | Signature, issuer, audience, expiry and type are checked on every request | `test_security.py`, `check-security.sh` |
 | Someone signs up with another person's address | Nothing works without the emailed code, and signing up again replaces an unconfirmed password | `test_accounts.py` |
 | Sign-up is used to send spam or to use up the free emails | 5 codes a day for each visitor, 40 for everyone, and Cognito refuses sign-ups without the API's secret | `test_accounts.py`, `check-security.sh` |
+| Someone learns an own account's password | An authenticator app can be turned on; a wrong or used code is refused, and a new password does not switch the app off | `test_accounts.py`, `clinic.spec.js` |
+| A thief is still signed in after the owner changes the password | A new password ends every older session | `test_accounts.py` |
+| Someone finds a signed-in browser | Turning the app on or off, and deleting the account, ask for the password again | `test_accounts.py` |
 | Someone signs up as staff or admin | Every new account is a patient; unknown fields are refused | `test_accounts.py`, `check-security.sh` |
 | The open demo admin reads visitors' names and emails | The database holds only an alias | `test_accounts.py` |
 | A patient opens another patient's record | Ownership check; the answer is 404, so it does not confirm the record exists | `test_api.py`, `check-api.sh` |
@@ -32,8 +35,10 @@ Everything in the demo is fictional. If you find real personal details in it, pl
 
 - **Demo logins are public on purpose.** Anyone can be the demo admin, so visitors can see and change each other's
   fictional entries until the nightly reset. A real clinic would need personal logins with a second factor.
-- **Own accounts have no second factor and no password reset yet.** Both come in phase 12. They hold no real data and are
-  deleted within two days.
+- **A second factor is a choice for own accounts, not a rule.** They hold no real data and are deleted within two days.
+  Whoever loses the phone with the authenticator app cannot sign in; the account goes at night, or a new one can be made
+  with another address.
+- **Deleting an account** keeps an audit entry with ids only. AI chats end after a day, and uploads within two days.
 - **Older TLS versions** cannot be refused on a shared `cloudfront.net` address. That needs an own domain.
 - **The daily share** follows the network address, so people behind one shared address also share it.
 - **After the breaker trips**, bookings and logins stop until the owner switches the API on again. The pages stay up.

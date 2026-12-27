@@ -2,10 +2,13 @@
 
 import base64
 import gzip
+import hashlib
+import hmac
 import json
 import os
 import pathlib
 import sys
+import time
 import unittest
 from datetime import date, datetime, timedelta
 from unittest import mock
@@ -22,6 +25,7 @@ sys.path.insert(0, str(ROOT / "backend/app"))
 os.environ |= {"AWS_DEFAULT_REGION": "ap-south-1", "AWS_ACCESS_KEY_ID": "test", "AWS_SECRET_ACCESS_KEY": "test",
                "TABLE_NAME": "clinic", "DEMO_PASSWORD": "Local-test-only-1", "REPORTS_BUCKET": "reports", "GEMINI_KEY_NAME": "/clinic/key"}
 
+import account_settings  # noqa: E402
 import accounts  # noqa: E402
 import auth  # noqa: E402
 import db  # noqa: E402
@@ -35,13 +39,29 @@ PUBLIC_KEYS = pathlib.Path(moto.__file__).parent / "cognitoidp/resources/jwks-pu
 KEYS = json.loads(gzip.decompress(PUBLIC_KEYS.read_bytes()))["keys"]
 
 
+def app_code(secret: str, steps: int = 0) -> str:
+    """What an authenticator app shows, now or some 30-second steps from now (RFC 6238)."""
+    key = base64.b32decode(secret + "=" * (-len(secret) % 8))
+    digest = hmac.new(key, (int(time.time()) // 30 + steps).to_bytes(8), hashlib.sha1).digest()
+    start = digest[-1] & 15
+    return f"{(int.from_bytes(digest[start:start + 4]) & 0x7FFFFFFF) % 1_000_000:06}"
+
+
 class Members:
     """The pretend Cognito accepts any code, lets in people who never typed one, and cannot send a second one.
-    The real one is stricter, so those three are done here."""
+    The real one is stricter, so all of that is done here."""
     CODE = "482913"
 
     def __init__(self):
-        self.real, self.sent = boto3.client("cognito-idp"), []
+        self.real, self.sent, self.used, self.secret = boto3.client("cognito-idp"), [], set(), ""
+
+    def check_app_code(self, code, operation):
+        """Like the real one: 30 seconds early or late is fine, and no code works twice."""
+        if not self.secret or code not in [app_code(self.secret, step) for step in (-1, 0, 1)]:
+            self.refuse("CodeMismatchException", operation)
+        if code in self.used:
+            self.refuse("ExpiredCodeException", operation)
+        self.used.add(code)
 
     def __getattr__(self, name):
         return getattr(self.real, name)
@@ -59,6 +79,38 @@ class Members:
         if details["ConfirmationCode"] != self.CODE:
             self.refuse("CodeMismatchException", "ConfirmSignUp")
         return self.real.confirm_sign_up(**details)
+
+    def confirmed(self, name):
+        user = self.real.admin_get_user(UserPoolId=os.environ["MEMBERS_POOL_ID"], Username=name)
+        return user["UserStatus"] == "CONFIRMED"
+
+    def forgot_password(self, **details):
+        if not self.confirmed(details["Username"]):
+            self.refuse("InvalidParameterException", "ForgotPassword")
+        self.sent.append(details["Username"])
+
+    def confirm_forgot_password(self, **details):
+        if details["ConfirmationCode"] != self.CODE or not self.confirmed(details["Username"]):
+            self.refuse("CodeMismatchException", "ConfirmForgotPassword")
+        return self.real.confirm_forgot_password(**details)
+
+    def associate_software_token(self, **details):
+        self.real.associate_software_token(**details)
+        self.secret = base64.b32encode(os.urandom(20)).decode()
+        return {"SecretCode": self.secret}
+
+    def verify_software_token(self, **details):
+        self.check_app_code(details["UserCode"], "VerifySoftwareToken")
+        return self.real.verify_software_token(**details)
+
+    def admin_respond_to_auth_challenge(self, **details):
+        if "@" in details["ChallengeResponses"]["USERNAME"]:
+            self.refuse("NotAuthorizedException", "AdminRespondToAuthChallenge")
+        self.check_app_code(details["ChallengeResponses"]["SOFTWARE_TOKEN_MFA_CODE"], "AdminRespondToAuthChallenge")
+        try:
+            return self.real.admin_respond_to_auth_challenge(**details)
+        except self.real.exceptions.ResourceNotFoundException:  # The session was used before.
+            self.refuse("NotAuthorizedException", "AdminRespondToAuthChallenge")
 
     def admin_initiate_auth(self, **details):
         answer, name = self.real.admin_initiate_auth(**details), details["AuthParameters"]["USERNAME"]
@@ -174,14 +226,15 @@ class Api(Clinic):
                 for role in ROLES:
                     with mock.patch.object(db, "write"):
                         status = call(method.upper(), real, None, self.tokens[role])[0]
-                    (self.assertNotIn if role in operation["x-roles"] else self.assertIn)(status, (403,), (role, path))
+                    allowed = role in operation["x-roles"] and not operation.get("x-own-account")
+                    (self.assertNotIn if allowed else self.assertIn)(status, (403,), (role, path))
                 checked += 1
         self.assertGreater(checked, 25)
 
     def test_shapes_match_the_contract(self):
         contract, app = yaml.safe_load((ROOT / "docs/openapi.yaml").read_text()), main.FastAPI()
-        for module in (public, accounts, main.appointments, main.patients, reports, main.finance, main.stock, main.people,
-                       main.assistant, main.automation):
+        for module in (public, accounts, account_settings, main.appointments, main.patients, reports, main.finance,
+                       main.stock, main.people, main.assistant, main.automation):
             app.include_router(module.router, prefix="/api")
         live = app.openapi()
 

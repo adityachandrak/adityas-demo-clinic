@@ -60,9 +60,13 @@ data "aws_iam_policy_document" "api" {
     resources = [aws_cognito_user_pool.clinic.arn]
   }
 
-  # Visitors' own accounts: sign in, and start again when an address was never confirmed.
+  # Visitors' own accounts: sign in with or without an authenticator app, start again when an address was never
+  # confirmed, and delete my account.
   statement {
-    actions   = ["cognito-idp:AdminInitiateAuth", "cognito-idp:AdminGetUser", "cognito-idp:AdminDeleteUser"]
+    actions = [
+      "cognito-idp:AdminInitiateAuth", "cognito-idp:AdminRespondToAuthChallenge",
+      "cognito-idp:AdminGetUser", "cognito-idp:AdminDeleteUser",
+    ]
     resources = [aws_cognito_user_pool.members.arn]
   }
 

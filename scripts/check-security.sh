@@ -98,6 +98,12 @@ status="$(get "https://cognito-idp.ap-south-1.amazonaws.com/" -H 'content-type: 
   -H 'x-amz-target: AWSCognitoIdentityProviderService.SignUp' \
   --data-raw "{\"ClientId\":\"$own\",\"Username\":\"check@example.com\",\"Password\":\"Not-a-password-1\"}")"
 [ "$status" = 400 ] && grep -q NotAuthorizedException "$WORK/body"; result $? "signing up around the API ($status)"
+status="$(get "https://cognito-idp.ap-south-1.amazonaws.com/" -H 'content-type: application/x-amz-json-1.1' \
+  -H 'x-amz-target: AWSCognitoIdentityProviderService.ForgotPassword' \
+  --data-raw "{\"ClientId\":\"$own\",\"Username\":\"check@example.com\"}")"
+[ "$status" = 400 ] && grep -q NotAuthorizedException "$WORK/body"; result $? "asking for a password code around the API ($status)"
+status="$(api POST /me/deletion "$patient" '{"password":"Not-a-password-1"}')"
+[ "$status" = 403 ]; result $? "deleting the shared demo login ($status)"
 status="$(api POST /accounts "" '{"name":"Test","email":"check@example.com","password":"Not-a-password-1","role":"admin"}')"
 [ "$status" = 400 ]; result $? "signing up as an admin ($status)"
 

@@ -1,18 +1,24 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect } from "@playwright/test";
+import { createHmac } from "node:crypto";
 
 /** Every test also fails on a script error, a blocked resource or a page wider than the screen. */
 const test = base.extend({
-  page: async ({ page }, use) => {
+  refusals: [0, { option: true }], // How many requests the API should refuse in this test.
+  page: async ({ page, refusals }, use) => {
+    let refused = 0;
     const problems = [];
     page.on("pageerror", (error) => problems.push(error.message));
     page.on("console", (line) => {
-      if (line.type() === "error" && !/GPU|WebGL|swiftshader/i.test(line.text())) problems.push(line.text());
+      if (refusals && /status of 40[01] /.test(line.text())) refused += 1;
+      else if (line.type() === "error" && !/GPU|WebGL|swiftshader/i.test(line.text()))
+        problems.push(line.text());
     });
     await use(page);
     const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(extra, "the page is wider than the screen").toBeLessThanOrEqual(0);
     expect(problems).toEqual([]);
+    expect(refused).toBe(refusals);
   },
 });
 
@@ -95,6 +101,91 @@ test("a visitor makes an account with a code from their email", async ({ page },
   await page.getByLabel("Password", { exact: true }).fill("Correct-horse-9");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByText("This is your own demo account")).toBeVisible();
+});
+
+/** What an authenticator app shows, now or some 30-second steps from now. */
+function appCode(key, steps = 0) {
+  let bits = "";
+  for (const letter of key)
+    bits += "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(letter).toString(2).padStart(5, "0");
+  const secret = Buffer.from(bits.match(/.{8}/g).map((byte) => parseInt(byte, 2)));
+  const count = Buffer.alloc(8);
+  count.writeUInt32BE(Math.floor(Date.now() / 30_000) + steps, 4);
+  const digest = createHmac("sha1", secret).update(count).digest();
+  const number = digest.readUInt32BE(digest.at(-1) & 15) & 0x7fffffff;
+  return String(number % 1_000_000).padStart(6, "0");
+}
+
+test.describe("settings of an own account", () => {
+  // An old password, two wrong codes, and an account that is gone.
+  test.use({ refusals: 4 });
+  test("a new password, an authenticator app, and goodbye", async ({ page }, info) => {
+    const email = `binu.${info.project.name}.${info.retry}@example.com`;
+    const password = page.getByLabel("Password", { exact: true });
+    const press = (name) => page.getByRole("button", { name, exact: true }).click();
+    await page.goto("/app.html");
+    await press("Create account");
+    await page.getByLabel("Name").fill("Binu Test");
+    await page.getByLabel("Email").fill(email);
+    await password.fill("Correct-horse-9");
+    await press("Email me a code");
+    await page.getByLabel("Code from the email").fill("482913");
+    await press("Confirm");
+    await expect(page.getByText("This is your own demo account")).toBeVisible();
+    await press("Sign out");
+
+    await press("Sign in");
+    await press("Forgot password?");
+    await expect(page.getByRole("heading", { name: "Forgot your password?" })).toBeFocused();
+    await accessible(page);
+    await page.getByLabel("Email").fill(email);
+    await press("Email me a code");
+    await page.getByLabel("Code from the email").fill("482913");
+    await page.getByLabel("New password").fill("Better-horse-10");
+    await accessible(page);
+    await press("Save and sign in");
+    await expect(page.getByText("This is your own demo account")).toBeVisible();
+
+    await tab(page, "Account");
+    await press("Set it up");
+    await password.fill("Correct-horse-9");
+    await press("Show the QR code");
+    await expect(page.getByText("Wrong password.")).toBeVisible(); // The old one.
+    await password.fill("Better-horse-10");
+    await press("Show the QR code");
+    await expect(page.getByRole("img", { name: "QR code" })).toBeVisible();
+    await accessible(page);
+    const key = (await page.locator(".key").textContent()).replaceAll(" ", "");
+    await page.getByLabel("Code from the app").fill("000000");
+    await press("Turn on");
+    await expect(page.getByText("That code is wrong")).toBeVisible();
+    await page.getByLabel("Code from the app").fill(appCode(key));
+    await press("Turn on");
+    await expect(page.getByRole("button", { name: "Turn it off" })).toBeVisible();
+    await press("Sign out");
+
+    await press("Sign in");
+    await page.getByLabel("Email").fill(email);
+    await password.fill("Better-horse-10");
+    await press("Sign in");
+    await expect(page.getByRole("heading", { name: "One more code" })).toBeFocused();
+    await accessible(page);
+    await page.getByLabel("Code from the app").fill("000000");
+    await press("Sign in");
+    await expect(page.getByText("That code is wrong")).toBeVisible();
+    await page.getByLabel("Code from the app").fill(appCode(key, 1));
+    await press("Sign in");
+    await tab(page, "Account");
+    await press("Delete my account");
+    await password.fill("Better-horse-10");
+    await press("Delete everything");
+    await expect(page.getByText("Your account is deleted.")).toBeVisible();
+    await press("Sign in");
+    await page.getByLabel("Email").fill(email);
+    await password.fill("Better-horse-10");
+    await press("Sign in");
+    await expect(page.getByText("Wrong email or password.")).toBeVisible();
+  });
 });
 
 test("a dentist opens a record and adds a note", async ({ page }) => {

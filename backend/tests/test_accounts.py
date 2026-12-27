@@ -6,7 +6,7 @@ import unittest
 from datetime import timedelta
 from unittest import mock
 
-from test_api import Clinic, Members, call  # First: it puts the app on the path.
+from test_api import Clinic, Members, app_code, call  # First: it puts the app on the path.
 
 import accounts
 import assistant
@@ -27,6 +27,7 @@ class Accounts(Clinic):
         self.source = f"198.51.100.{self.visitors}"
         limits._full.clear()
         accounts._client.sent.clear()
+        accounts._client.used.clear()
         for day in (db.today(), (db.now() - timedelta(hours=9)).date()):
             db.table().delete_item(Key={"PK": f"COUNT#{day}", "SK": "EMAILS"})
 
@@ -147,6 +148,134 @@ class Accounts(Clinic):
             self.assertGreaterEqual(seed.old_accounts(), 1)
         self.post(401, "sessions", email="indu@example.com", password=GOOD)
         self.assertEqual(call("POST", "/api/demo-session", {"role": "admin"})[0], 201)
+
+    # --- A new password ---------------------------------------------------------
+
+    def test_a_forgotten_password_is_replaced(self):
+        old = self.join("jaya")
+        self.post(202, "accounts/password-codes", email="JAYA@example.com")
+        self.assertEqual(accounts._client.sent[-1], "jaya@example.com")
+        new = {"email": "jaya@example.com", "code": Members.CODE, "password": "Better-horse-10"}
+        self.post(400, "accounts/password", **new | {"code": "000000"})
+        self.post(400, "accounts/password", **new | {"password": "alllowercase123"})
+        self.post(201, "sessions", email="jaya@example.com", password=GOOD)
+        self.post(204, "accounts/password", **new)
+        self.post(401, "sessions", email="jaya@example.com", password=GOOD)
+        fresh = self.post(201, "sessions", email="jaya@example.com", password="Better-horse-10")["token"]
+        self.assertEqual(call("GET", "/api/me", token=fresh)[0], 200)
+        # A session from before the change is over, although its token has not run out.
+        real = auth.read_token
+        with mock.patch.object(auth, "read_token", lambda t: {**real(t), "iat": real(t)["iat"] - 60}):
+            self.assertEqual(call("GET", "/api/me", token=old)[0], 401)
+
+    def test_forgot_password_tells_strangers_nothing(self):
+        self.join("kiran")
+        self.post(202, "accounts", name="L", email="lata@example.com", password=GOOD)
+        before = len(accounts._client.sent)
+        answers = [self.post(202, "accounts/password-codes", "203.0.113.80", email=f"{name}@example.com")
+                   for name in ("kiran", "lata", "unknown")]
+        self.assertEqual(answers, answers[:1] * 3)
+        self.assertEqual(accounts._client.sent[before:], ["kiran@example.com"])
+        wrong = [self.post(400, "accounts/password", email=f"{name}@example.com", code="111111", password=GOOD)
+                 for name in ("kiran", "lata", "unknown")]
+        self.assertEqual(wrong, wrong[:1] * 3)
+        # An address nobody proved cannot be taken over this way either.
+        self.post(400, "accounts/password", email="lata@example.com", code=Members.CODE, password="Thief-password-1")
+        for i in range(2):
+            self.post(202, "accounts/password-codes", "203.0.113.80", email=f"n{i}@example.com")
+        self.post(429, "accounts/password-codes", "203.0.113.80", email="kiran@example.com")
+
+    # --- The authenticator app --------------------------------------------------
+
+    def own(self, status, token, method, path, **body):
+        got, answer = call(method, f"/api/me/{path}", body or None, token, self.source)
+        self.assertEqual(got, status, (path, answer))
+        return answer
+
+    def with_app(self, name):
+        token = self.join(name)
+        setup = self.own(201, token, "POST", "authenticator", password=GOOD)
+        self.own(204, token, "PUT", "authenticator", ticket=setup["ticket"], code=app_code(setup["secret"]))
+        return token, setup["secret"]
+
+    def test_the_authenticator_app_guards_the_door(self):
+        token, secret = self.with_app("meena")
+        self.assertEqual(self.own(200, token, "GET", "authenticator"), {"active": True})
+        who = {"email": "meena@example.com", "password": GOOD}
+        step = self.post(202, "sessions", **who)
+        self.assertEqual(set(step), {"ticket"})
+        self.assertEqual(call("GET", "/api/me", token=step["ticket"])[0], 401)
+        self.post(400, "sessions/code", ticket=step["ticket"], code="000000")
+        self.post(400, "sessions/code", ticket=step["ticket"], code=app_code(secret))  # Used once already.
+        code = app_code(secret, 1)
+        inside = self.post(201, "sessions/code", ticket=step["ticket"], code=code)["token"]
+        self.assertEqual(call("GET", "/api/me", token=inside)[0], 200)
+        accounts._client.used.clear()
+        self.post(401, "sessions/code", ticket=step["ticket"], code=code)  # So is the ticket.
+        self.post(401, "sessions", email="meena@example.com", password="Wrong-password-1")
+
+    def test_a_new_password_does_not_open_the_second_lock(self):
+        self.with_app("nisha")
+        self.post(204, "accounts/password", email="nisha@example.com", code=Members.CODE, password="Better-horse-10")
+        self.assertEqual(set(self.post(202, "sessions", email="nisha@example.com", password="Better-horse-10")),
+                         {"ticket"})
+
+    def test_turning_the_app_off_needs_password_and_code(self):
+        token, secret = self.with_app("ojas")
+        self.own(409, token, "POST", "authenticator", password=GOOD)
+        self.own(400, token, "POST", "authenticator/removal", password="Wrong-password-1", code=app_code(secret, 1))
+        self.own(400, token, "POST", "authenticator/removal", password=GOOD, code="000000")
+        self.own(204, token, "POST", "authenticator/removal", password=GOOD, code=app_code(secret, 1))
+        self.assertEqual(self.own(200, token, "GET", "authenticator"), {"active": False})
+        self.own(409, token, "POST", "authenticator/removal", password=GOOD, code="000000")
+        self.post(201, "sessions", email="ojas@example.com", password=GOOD)
+
+    def test_setup_cannot_be_hijacked(self):
+        token, other = self.join("pooja"), self.join("qadir")
+        self.own(400, token, "POST", "authenticator", password="Wrong-password-1")
+        setup = self.own(201, token, "POST", "authenticator", password=GOOD)
+        self.assertNotIn(".", setup["ticket"])  # No readable token inside.
+        good = app_code(setup["secret"])
+        self.own(400, token, "PUT", "authenticator", ticket=setup["ticket"], code="000000")
+        self.own(400, other, "PUT", "authenticator", ticket=setup["ticket"], code=good)
+        self.own(400, token, "PUT", "authenticator", ticket="made-up", code=good)
+        self.post(401, "sessions/code", ticket=setup["ticket"], code=good)
+        with mock.patch.object(accounts, "TICKET_SECONDS", -1):
+            self.own(400, token, "PUT", "authenticator", ticket=setup["ticket"], code=good)
+        self.assertEqual(self.own(200, token, "GET", "authenticator"), {"active": False})
+
+    # --- Delete my account ------------------------------------------------------
+
+    def test_deleting_an_account_leaves_nothing(self):
+        token, neighbour = self.join("rekha"), self.join("sunil")
+        me = call("GET", "/api/me", token=token)[1]
+        slot = self.free()
+        visit = call("POST", "/api/appointments", slot, token)[1]
+        cancelled = call("POST", "/api/appointments", self.free(), token)[1]
+        call("PATCH", f"/api/appointments/{cancelled['id']}", {"status": "cancelled"}, token)
+        # The neighbour takes the time that was given back, and must keep it.
+        again = {**slot, "start": cancelled["start"], "doctorId": cancelled["doctorId"]}
+        self.assertEqual(call("POST", "/api/appointments", again, neighbour)[0], 201)
+        wait = {"date": str(db.today() + timedelta(days=60)), "serviceId": slot["serviceId"]}
+        self.assertEqual(call("POST", "/api/waitlist", wait, token)[0], 201)
+        self.own(400, token, "POST", "deletion", password="Wrong-password-1")
+        self.assertEqual(call("GET", "/api/me", token=token)[0], 200)
+        self.own(204, token, "POST", "deletion", password=GOOD)
+        self.assertEqual(call("GET", "/api/me", token=token)[0], 401)
+        self.post(401, "sessions", email="rekha@example.com", password=GOOD)
+        left = [row for row in db.table().scan()["Items"] if not row["PK"].startswith("AUDIT#")]
+        for gone in (me["patientId"], me["id"], visit["id"], cancelled["id"]):
+            self.assertNotIn(gone, json.dumps(left, default=str))
+        self.assertEqual(len(call("GET", "/api/appointments", token=neighbour)[1]), 1)
+        self.assertEqual(call("POST", "/api/appointments", again, self.join("tara"))[0], 409)
+        self.assertEqual(call("POST", "/api/appointments", slot, neighbour)[0], 201)  # That time is free again.
+        self.join("rekha")  # The address can start afresh.
+
+    def test_the_shared_logins_have_no_settings(self):
+        for role in ("patient", "admin"):
+            for method, path, body in (("GET", "authenticator", {}), ("POST", "authenticator", {"password": "x"}),
+                                       ("POST", "deletion", {"password": os.environ["DEMO_PASSWORD"]})):
+                self.own(403, self.tokens[role], method, path, **body)
 
 
 if __name__ == "__main__":

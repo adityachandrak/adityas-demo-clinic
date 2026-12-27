@@ -26,6 +26,8 @@ class User:
     staff_id: str | None = None
     # What a visitor called themselves at sign-up. Only /me returns it; everything else sees the alias in `name`.
     own_name: str | None = None
+    # The Cognito user name of an account the visitor made. Empty for the shared demo logins, which nobody may change.
+    account: str | None = None
 
     def is_a(self, *roles: str) -> bool:
         return bool(set(roles) & set(self.roles))
@@ -64,7 +66,7 @@ def read_token(token: str) -> dict:
         raise jwt.InvalidIssuerError("not one of ours")
     key = _signing_key(source, jwt.get_unverified_header(token)["kid"])
     claims = jwt.decode(token, key, algorithms=["RS256"], audience=allowed[source],
-                        issuer=source, options={"require": ["exp", "iss", "aud", "sub"]})
+                        issuer=source, options={"require": ["exp", "iat", "iss", "aud", "sub"]})
     if claims.get("token_use") != "id":
         raise jwt.InvalidTokenError("wrong token type")
     return claims
@@ -79,9 +81,11 @@ def signed_in(x_clinic_token: str = Header(default="", max_length=4096)) -> User
     link = db.get(f"USER#{claims['sub']}", "LINK") or {}
     if is_member(claims):
         # Everyone who signs up is a patient. The nightly reset removes the link; signing in makes a new one.
-        if not link.get("member"):
+        # A new password ends every session that began before it.
+        if not link.get("member") or claims["iat"] < link.get("since", 0):
             raise HTTPException(401, "Please sign in again.")
-        return User(claims["sub"], link["name"], ("patient",), link["patientId"], own_name=claims.get("name"))
+        return User(claims["sub"], link["name"], ("patient",), link["patientId"], own_name=claims.get("name"),
+                    account=claims["cognito:username"])
     roles = tuple(role for role in claims.get("cognito:groups", []) if role in ROLES)
     return User(claims["sub"], link.get("name", "New user"), roles, link.get("patientId"), link.get("staffId"))
 
