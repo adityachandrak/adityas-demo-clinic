@@ -19,7 +19,7 @@ import yaml
 from hypothesis import HealthCheck, Phase, given, settings
 
 os.environ["CHANGES_PER_VISITOR"] = "1000000"
-from test_api import ROOT, Clinic  # noqa: E402
+from test_api import ROOT, Clinic, Members, call  # noqa: E402
 
 import events  # noqa: E402
 import gemini  # noqa: E402
@@ -40,6 +40,15 @@ def send(case, path: str, token: str) -> int:
         return main.handler(event, None)["statusCode"]
 
 
+def own_account() -> str:
+    """The login of a visitor who signed up. The shared demo logins are turned away from its settings at once."""
+    who = {"email": "fuzz@example.com", "password": "Correct-horse-9"}
+    for path, body in (("accounts", {**who, "name": "Fuzz"}), ("accounts/confirmation", {
+            "email": who["email"], "code": Members.CODE}), ("sessions", who)):
+        answer = call("POST", f"/api/{path}", body, source="203.0.113.2")[1]
+    return answer["token"]
+
+
 def real_ids(clinic) -> dict[str, str]:
     """Half of the requests use things that exist, so they reach the code behind the first check."""
     def first(path):
@@ -53,6 +62,8 @@ def attack(operation, clinic, ids: dict[str, str]) -> None:
     about = operation.definition.raw
     roles = about.get("x-roles", [])
     token = clinic.tokens["admin" if "admin" in roles else roles[0]] if roles else ""
+    if about.get("x-own-account"):
+        token = clinic.own
     promised = {int(status) for status in about["responses"]} | {404, 405}  # A made-up path can miss every route.
     good, bad = schemathesis.GenerationMode.POSITIVE, schemathesis.GenerationMode.NEGATIVE
 
@@ -74,7 +85,7 @@ def attack(operation, clinic, ids: dict[str, str]) -> None:
 def run() -> int:
     Clinic.setUpClass()
     clinic = Clinic()
-    ids = real_ids(clinic)
+    ids, clinic.own = real_ids(clinic), own_account()
     schema = schemathesis.openapi.from_dict(yaml.safe_load((ROOT / "docs/openapi.yaml").read_text()))
     fakes = (mock.patch.object(gemini, "key", lambda: "test"),
              mock.patch.object(gemini, "post", side_effect=gemini.Unavailable("not in this test")),

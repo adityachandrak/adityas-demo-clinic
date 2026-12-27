@@ -20,6 +20,7 @@ os.environ["CHANGES_PER_VISITOR"] = "1000000"
 import boto3  # noqa: E402
 from test_api import Clinic  # noqa: E402
 
+import accounts  # noqa: E402
 import db  # noqa: E402
 import events  # noqa: E402
 import gemini  # noqa: E402
@@ -28,6 +29,7 @@ import worker  # noqa: E402
 
 PORT, SITE = 8124, ROOT / "frontend/dist"
 one_at_a_time = threading.Lock()
+accounts.EMAILS_PER_VISITOR = 1000  # Every test comes from the same address.
 mimetypes.add_type("font/woff2", ".woff2")
 
 

@@ -11,6 +11,13 @@ resource "aws_cognito_user_pool" "members" {
     case_sensitive = false
   }
 
+  # An authenticator app, for those who turn it on. Codes by email or SMS would cost money.
+  mfa_configuration = "OPTIONAL"
+
+  software_token_mfa_configuration {
+    enabled = true
+  }
+
   password_policy {
     minimum_length                   = 12
     require_lowercase                = true
@@ -24,7 +31,7 @@ resource "aws_cognito_user_pool" "members" {
   verification_message_template {
     default_email_option = "CONFIRM_WITH_CODE"
     email_subject        = "Your code for Aditya's demo clinic"
-    email_message        = "Your code is {####}. It works for 24 hours. This is a portfolio demo, not a real clinic. If you did not ask for it, ignore this email."
+    email_message        = "Your code is {####}. It works for 24 hours for a new account, and for 1 hour for a new password. This is a portfolio demo, not a real clinic. If you did not ask for it, ignore this email."
   }
 
   account_recovery_setting {

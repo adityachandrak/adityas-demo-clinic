@@ -37,7 +37,7 @@ Keys: `PK`, `SK`. One index, `GSI1` (`GSI1PK`, `GSI1SK`). Expiry attribute: `ttl
 | AI conversation | `CHAT#<id>` | `META` | | |
 | Change waiting for Confirm | `ACTION#<id>` | `META` | | |
 | Voice call | `CALL#<id>` | `META` | | |
-| Login link | `USER#<Cognito id>` | `LINK`, with `member` for a visitor's own account | | |
+| Login link | `USER#<Cognito id>` | `LINK`, with `member` for a visitor's own account, and `since` once its password was replaced | | |
 | Audit entry | `AUDIT#<date>` | `<time>#<id>` | | |
 
 ## Two people can never get the same slot

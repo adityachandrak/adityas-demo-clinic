@@ -1198,3 +1198,13 @@ input[type="time"] {
 .account .hint {
   margin-top: 10px;
 }
+.qr {
+  display: block;
+  width: min(240px, 100%);
+  margin: 14px 0;
+  border-radius: 12px;
+}
+.key {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}

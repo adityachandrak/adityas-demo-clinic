@@ -4,6 +4,7 @@ import { api, ApiError, type Me, type Role, session, type Session, signIn, signO
 import { Assistant } from "./dash/assistant";
 import { Automation, Messages } from "./dash/automation";
 import { Bills, Expenses, Overview } from "./dash/money";
+import { MyAccount } from "./dash/my-account";
 import { Patients } from "./dash/patients";
 import { MyRecord } from "./dash/record";
 import { Stock } from "./dash/stock";
@@ -102,6 +103,12 @@ function SignedIn({ current, onLeave }: { current: Session; onLeave: (note?: str
   const all = tabs(role, patient, (id) => {
     location.hash = id ? `patients/${id}` : "patients";
   });
+  if (own)
+    all.push([
+      "account",
+      "Account",
+      () => <MyAccount onDeleted={() => onLeave("Your account is deleted.")} />,
+    ]);
   const open = all.find(([id]) => id === tab) ?? all[0]!;
   return (
     <>

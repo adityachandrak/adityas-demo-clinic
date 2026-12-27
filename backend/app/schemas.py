@@ -25,6 +25,9 @@ Email = Annotated[str, StringConstraints(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", 
 AccountEmail = Annotated[str, StringConstraints(
     pattern=r"^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63}){1,4}$", to_lower=True, max_length=254)]
 NewPassword = Annotated[str, Field(min_length=12, max_length=99)]
+OldPassword = Annotated[str, Field(min_length=1, max_length=99)]
+Code = Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")]
+Ticket = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_=-]+$", min_length=1, max_length=8000)]
 Phone = Annotated[str, StringConstraints(pattern=r"^\+91[6-9][0-9]{9}$")]
 Month = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")]
 Paise = Annotated[int, Field(ge=0, le=100_000_000)]
@@ -104,7 +107,7 @@ class AccountCreate(In):
 
 class AccountConfirm(In):
     email: AccountEmail
-    code: Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")]
+    code: Code
 
 
 class CodeRequest(In):
@@ -113,7 +116,40 @@ class CodeRequest(In):
 
 class SessionCreate(In):
     email: AccountEmail
-    password: Annotated[str, Field(min_length=1, max_length=99)]
+    password: OldPassword
+
+
+class PasswordReset(In):
+    email: AccountEmail
+    code: Code
+    password: NewPassword
+
+
+class SecondStep(Out):
+    ticket: str
+
+
+class SecondStepCode(In):
+    ticket: Ticket
+    code: Code
+
+
+class PasswordCheck(In):
+    password: OldPassword
+
+
+class PasswordAndCode(In):
+    password: OldPassword
+    code: Code
+
+
+class Authenticator(Out):
+    active: bool
+
+
+class AuthenticatorSetup(Out):
+    secret: str
+    ticket: str
 
 
 class Me(Out):
