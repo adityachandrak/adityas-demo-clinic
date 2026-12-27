@@ -5,13 +5,12 @@ import {
   type AuditEntry,
   type Job,
   type LeaveRequest,
+  type RoleRequest,
   type Shift,
   type StaffMember,
 } from "../api";
-import { clinicDate, dayFrom, longDate, shortDate, time, words } from "../format";
+import { clinicDate, dayFrom, JOBS, longDate, shortDate, time, words } from "../format";
 import { Act, byStart, FormButton, Loading, Panel, Problem, useAction, useClinic, useData } from "./ui";
-
-const JOBS = { staff: "Front desk", accountant: "Accountant", doctor: "Doctor", admin: "Admin" } as const;
 
 function Roster({ title }: { title: string }) {
   const { role } = useClinic();
@@ -144,10 +143,54 @@ export const MyWork = () => (
   </>
 );
 
+function RoleRequests({ onChange }: { onChange: () => void }) {
+  const { data, problem, load } = useData<RoleRequest[]>("/role-requests");
+  if (!data) return <Loading problem={problem} retry={load} />;
+  const decide = (id: string, status: "approved" | "declined" | "ended") => async (token: string) => {
+    await api("PATCH", `/role-requests/${id}`, { token, body: { status } });
+    await load();
+    onChange();
+  };
+  return (
+    <Panel
+      title="Role requests"
+      hint="Real accounts wait for the clinic's owner. The admin demo is open to everyone, so it can decide on the samples only."
+    >
+      {data.length === 0 && <p className="gap">No requests yet.</p>}
+      <ul className="rows">
+        {data.map((request) => (
+          <li key={request.id}>
+            <div className="what">
+              <b>{request.name}</b>
+              <span>Wants to work as: {JOBS[request.role].toLowerCase()}</span>
+              {!request.canDecide && request.status === "pending" && <span>Only the owner can decide</span>}
+            </div>
+            <span
+              className={`tag ${request.status === "pending" ? "warn" : request.status === "approved" ? "completed" : ""}`}
+            >
+              {words(request.status)}
+            </span>
+            {request.canDecide && request.status === "pending" && (
+              <>
+                <Act label="Approve" primary work={decide(request.id, "approved")} />
+                <Act label="Decline" work={decide(request.id, "declined")} />
+              </>
+            )}
+            {request.canDecide && request.status === "approved" && (
+              <Act label="End role" work={decide(request.id, "ended")} />
+            )}
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
 export function Team() {
   const { data, problem, load } = useData<StaffMember[]>("/staff");
   return (
     <>
+      <RoleRequests onChange={() => void load()} />
       {data ? (
         <Panel title="Team">
           <FormButton

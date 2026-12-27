@@ -34,6 +34,7 @@ Paise = Annotated[int, Field(ge=0, le=100_000_000)]
 Count = Annotated[int, Field(ge=1, le=100_000)]
 Role = Literal["patient", "staff", "accountant", "doctor", "admin"]
 TeamRole = Literal["staff", "accountant", "doctor", "admin"]
+RequestedRole = Literal["staff", "accountant", "doctor"]
 Stage = Literal["applied", "shortlisted", "interview", "offer", "hired", "rejected"]
 ToothStatus = Literal["healthy", "decayed", "filled", "root_canal", "crown", "implant", "missing"]
 
@@ -383,6 +384,29 @@ class StaffMember(Out):
     email: str
     role: TeamRole
     active: bool
+
+
+class RoleRequestCreate(In):
+    role: RequestedRole
+
+
+class RoleDecision(In):
+    status: Literal["approved", "declined", "ended"]
+
+
+class RoleRequest(Out):
+    id: str
+    name: str
+    role: RequestedRole
+    status: Literal["pending", "approved", "declined", "ended"]
+    createdAt: datetime
+    sample: bool
+    canDecide: bool = False
+
+
+class MyRole(Out):
+    role: Role
+    request: RoleRequest | None = None
 
 
 class ShiftCreate(In):

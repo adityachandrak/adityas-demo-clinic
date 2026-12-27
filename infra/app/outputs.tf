@@ -29,6 +29,10 @@ output "members_client_id" {
   value       = aws_cognito_user_pool_client.members.id
 }
 
+output "members_pool_id" {
+  value = aws_cognito_user_pool.members.id
+}
+
 output "reset_function" {
   value = aws_lambda_function.reset.function_name
 }

@@ -188,6 +188,97 @@ test.describe("settings of an own account", () => {
   });
 });
 
+/** Makes an account, turns on the authenticator app and signs in with it, as everyone who works here must. */
+async function teamAccount(page, name, email, meanwhile = async () => {}) {
+  const password = page.getByLabel("Password", { exact: true });
+  const press = (label) => page.getByRole("button", { name: label, exact: true }).click();
+  await page.goto("/app.html");
+  await press("Create account");
+  await page.getByLabel("Name").fill(name);
+  await page.getByLabel("Email").fill(email);
+  await password.fill("Correct-horse-9");
+  await press("Email me a code");
+  await page.getByLabel("Code from the email").fill("482913");
+  await press("Confirm");
+  await tab(page, "Account");
+  await press("Set it up");
+  await password.fill("Correct-horse-9");
+  await press("Show the QR code");
+  const key = (await page.locator(".key").textContent()).replaceAll(" ", "");
+  await page.getByLabel("Code from the app").fill(appCode(key));
+  await press("Turn on");
+  await expect(page.getByRole("button", { name: "Turn it off" })).toBeVisible();
+  await meanwhile();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await press("Sign in");
+  await page.getByLabel("Email").fill(email);
+  await password.fill("Correct-horse-9");
+  await press("Sign in");
+  await page.getByLabel("Code from the app").fill(appCode(key, 1));
+  await press("Sign in");
+  await expect(page.getByText(/This is (your own demo|the owner's) account/)).toBeVisible();
+}
+
+test("a visitor becomes a doctor only when the owner says yes", async ({ page, browser, request }, info) => {
+  test.slow();
+  const mail = (name) => `${name}.${info.project.name}.${info.retry}@example.com`;
+  const theirs = await browser.newContext(info.project.use);
+  const owner = await theirs.newPage();
+  await teamAccount(owner, "Olga Test", mail("olga"), () =>
+    request.post("/appoint-owner", { data: mail("olga") }),
+  );
+  await teamAccount(page, "Dev Test", mail("dev"), async () => {
+    await page.getByRole("button", { name: "Ask for a role" }).click();
+    await page.locator("select[name=role]").selectOption("doctor");
+    await accessible(page);
+    await page.getByRole("button", { name: "Send request" }).click();
+    await expect(page.getByText("Waiting for the clinic's owner")).toBeVisible();
+    await expect(page.locator(".tabs").getByRole("link", { name: "Patients" })).toHaveCount(0);
+
+    // The admin demo that everyone can open sees the request and cannot decide.
+    const open = await browser.newContext(info.project.use);
+    const visitor = await open.newPage();
+    await enter(visitor, "admin");
+    await tab(visitor, "Team");
+    const seen = visitor.locator("li", { hasText: "Only the owner can decide" }).first();
+    await expect(seen).toBeVisible();
+    await expect(seen.getByRole("button")).toHaveCount(0);
+    await open.close();
+
+    await tab(owner, "Team");
+    const row = owner
+      .locator("li", { hasText: "Wants to work as: doctor" })
+      .filter({ hasNotText: "(sample)" })
+      .filter({ has: owner.getByRole("button", { name: "Approve" }) })
+      .first();
+    await accessible(owner);
+    await row.getByRole("button", { name: "Approve" }).click();
+    await expect(owner.getByRole("button", { name: "End role" }).first()).toBeVisible();
+  });
+  await expect(page.getByText("You work here as: doctor")).toBeVisible();
+  await tab(page, "Patients");
+  await page.locator(".rows button, .rows a").first().click();
+  await expect(page.getByText("Add a note")).toBeVisible();
+  await tab(page, "Account");
+  await accessible(page);
+  await page.getByRole("button", { name: "Give up this role" }).click();
+  await expect(page.getByText("You are a patient again")).toBeVisible();
+  await expect(page.locator(".tabs").getByRole("link", { name: "Patients" })).toHaveCount(0);
+  await theirs.close();
+});
+
+test("the demo admin can try the approval on a sample", async ({ page }) => {
+  await enter(page, "admin");
+  await tab(page, "Team");
+  const sample = page.locator("li", { hasText: "(sample)" });
+  const waiting = sample.filter({ has: page.getByRole("button", { name: "Approve" }) });
+  await expect(waiting.first()).toBeVisible();
+  const before = await waiting.count();
+  await waiting.first().getByRole("button", { name: "Approve" }).click();
+  await expect(waiting).toHaveCount(before - 1);
+  await expect(page.locator("li", { hasText: "visitor@example.com" }).first()).toBeVisible();
+});
+
 test("a dentist opens a record and adds a note", async ({ page }) => {
   await enter(page, "doctor");
   await tab(page, "Patients"); // Not Today, which is empty on Sundays.

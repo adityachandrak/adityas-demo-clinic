@@ -24,6 +24,7 @@ Keys: `PK`, `SK`. One index, `GSI1` (`GSI1PK`, `GSI1SK`). Expiry attribute: `ttl
 | Service, doctor | `SERVICES`, `DOCTORS` | `<id>` | | |
 | Staff member | `STAFF#<id>` | `PROFILE` | `STAFF` | `<name>#<id>` |
 | Shift | `STAFF#<id>` | `SHIFT#<date>` | `ROSTER#<date>` | `<staff id>` |
+| Request to work here | `ROLE#<id>` | `META`: alias, role, status, `sample` | `ROLES` | `<id>` |
 | Leave request | `STAFF#<id>` | `LEAVE#<id>` | `LEAVES` | `<id>` |
 | Job | `JOB#<id>` | `META` | `JOBS` | `open#<id>`, or `visitor#<id>` if added in the demo |
 | Application | `JOB#<id>` | `APP#<id>` | | |
@@ -37,7 +38,7 @@ Keys: `PK`, `SK`. One index, `GSI1` (`GSI1PK`, `GSI1SK`). Expiry attribute: `ttl
 | AI conversation | `CHAT#<id>` | `META` | | |
 | Change waiting for Confirm | `ACTION#<id>` | `META` | | |
 | Voice call | `CALL#<id>` | `META` | | |
-| Login link | `USER#<Cognito id>` | `LINK`, with `member` for a visitor's own account, and `since` once its password was replaced | | |
+| Login link | `USER#<Cognito id>` | `LINK`, with `member` for a visitor's own account, `since` once its password was replaced or a role was given, `request` for the newest request, and `role` and `staffId` once approved | | |
 | Audit entry | `AUDIT#<date>` | `<time>#<id>` | | |
 
 ## Two people can never get the same slot

@@ -95,6 +95,7 @@ k8s/               The API on Kubernetes, tested in CI
 10. [docs/PHASE-10.md](docs/PHASE-10.md): presenting it.
 11. [docs/PHASE-11.md](docs/PHASE-11.md): visitors' own accounts, with a code by email.
 12. [docs/PHASE-12.md](docs/PHASE-12.md): forgot password, authenticator app and delete my account.
+13. [docs/PHASE-13.md](docs/PHASE-13.md): asking to work at the clinic, and the owner's yes.
 
 ## Design documents
 

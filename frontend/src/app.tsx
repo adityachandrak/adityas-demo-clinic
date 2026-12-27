@@ -81,8 +81,10 @@ function useHash(): string {
 }
 
 function SignedIn({ current, onLeave }: { current: Session; onLeave: (note?: string) => void }) {
-  const { role, token, own } = current;
+  const { token, own } = current;
   const [me, setMe] = useState<Me | null>(null);
+  // The role of an own account can change while the page is open. The server checks it again on every request.
+  const role = (own && me?.roles[0]) || current.role;
   const [problem, setProblem] = useState("");
   const [tab, patient = ""] = useHash().split("/") as [string, string?];
   const expired = useCallback(
@@ -107,17 +109,21 @@ function SignedIn({ current, onLeave }: { current: Session; onLeave: (note?: str
     all.push([
       "account",
       "Account",
-      () => <MyAccount onDeleted={() => onLeave("Your account is deleted.")} />,
+      () => <MyAccount onDeleted={() => onLeave("Your account is deleted.")} onRole={load} />,
     ]);
   const open = all.find(([id]) => id === tab) ?? all[0]!;
   return (
     <>
       <div className="head glass">
         <h1>{me ? `Hello, ${me.name}` : "Hello"}</h1>
-        {own ? (
+        {own && role === "admin" ? (
+          <p>This is the owner's account. All people and numbers are fictional.</p>
+        ) : own ? (
           <p>
             This is your own demo account. Its visits and bills are cleared every night, and the account
             itself is deleted within two days.
+            {role !== "patient" &&
+              ` You work here as: ${ROLES.find(([id]) => id === role)?.[1].toLowerCase()}. All people and numbers are fictional.`}
           </p>
         ) : (
           <p>
@@ -131,18 +137,20 @@ function SignedIn({ current, onLeave }: { current: Session; onLeave: (note?: str
           </button>
         </div>
       </div>
-      <div className="tabs" role="group" aria-label="Sections">
-        {all.map(([id, name]) => (
-          <a
-            key={id}
-            className="btn glass"
-            href={`#${id}`}
-            aria-current={id === open[0] ? "page" : undefined}
-          >
-            {name}
-          </a>
-        ))}
-      </div>
+      {(me || !own) && (
+        <div className="tabs" role="group" aria-label="Sections">
+          {all.map(([id, name]) => (
+            <a
+              key={id}
+              className="btn glass"
+              href={`#${id}`}
+              aria-current={id === open[0] ? "page" : undefined}
+            >
+              {name}
+            </a>
+          ))}
+        </div>
+      )}
       {me ? (
         <ClinicContext value={{ token, role, me, onExpired: expired }}>
           <div key={open[0]}>{open[2]()}</div>

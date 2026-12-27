@@ -81,6 +81,9 @@ class Handler(BaseHTTPRequestHandler):
     def answer(self):
         body = self.rfile.read(int(self.headers.get("content-length", 0)))
         path, _, query = self.path.partition("?")
+        if path == "/appoint-owner":  # Stands in for scripts/set-owner.sh. The real API has nothing like this.
+            boto3.client("cognito-idp").admin_add_user_to_group(
+                UserPoolId=os.environ["MEMBERS_POOL_ID"], Username=body.decode(), GroupName="owner")
         file = SITE / (path.lstrip("/") or "index.html")
         if path.startswith("/api/"):
             status, kind, out = self.api(path, query, body)

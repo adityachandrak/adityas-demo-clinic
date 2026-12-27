@@ -103,13 +103,17 @@ def delete(pk: str, sk: str) -> dict:
 
 
 def update(pk: str, sk: str = "META", when: dict | None = None, **values) -> dict:
-    """Sets attributes, and only succeeds while `when` still holds."""
+    """Sets attributes, and only succeeds while `when` still holds. None in `when` means: not set yet."""
     names, params, sets, checks = {}, {}, [], ["attribute_exists(PK)"]
     for i, (key, value) in enumerate(values.items()):
         names[f"#s{i}"], params[f":s{i}"] = key, value
         sets.append(f"#s{i} = :s{i}")
     for i, (key, value) in enumerate((when or {}).items()):
-        names[f"#w{i}"], params[f":w{i}"] = key, value
+        names[f"#w{i}"] = key
+        if value is None:
+            checks.append(f"attribute_not_exists(#w{i})")
+            continue
+        params[f":w{i}"] = value
         checks.append(f"#w{i} = :w{i}")
     return {"Update": {
         "TableName": table().name, "Key": {"PK": pk, "SK": sk},

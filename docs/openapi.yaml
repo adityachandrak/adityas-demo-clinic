@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aditya's Demo Clinic API
-  version: 0.11.0
+  version: 0.12.0
   description: 'Portfolio demo. Not a real clinic; all data is fictional.
 
     `x-roles` lists who may call an operation. Ownership rules are in permissions.md. `x-own-account`: only accounts
@@ -1794,6 +1794,10 @@ paths:
       summary: Is an authenticator app on?
       x-roles:
       - patient
+      - staff
+      - accountant
+      - doctor
+      - admin
       x-own-account: true
       responses:
         '200':
@@ -1817,6 +1821,10 @@ paths:
       summary: A new key for an authenticator app
       x-roles:
       - patient
+      - staff
+      - accountant
+      - doctor
+      - admin
       x-own-account: true
       requestBody:
         required: true
@@ -1848,6 +1856,10 @@ paths:
       summary: Turn the authenticator app on
       x-roles:
       - patient
+      - staff
+      - accountant
+      - doctor
+      - admin
       x-own-account: true
       requestBody:
         required: true
@@ -1874,6 +1886,10 @@ paths:
       summary: Turn the authenticator app off
       x-roles:
       - patient
+      - staff
+      - accountant
+      - doctor
+      - admin
       x-own-account: true
       requestBody:
         required: true
@@ -1902,6 +1918,10 @@ paths:
       summary: Delete my account and everything in it
       x-roles:
       - patient
+      - staff
+      - accountant
+      - doctor
+      - admin
       x-own-account: true
       requestBody:
         required: true
@@ -1918,6 +1938,165 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /me/role-request:
+    get:
+      tags:
+      - Account
+      operationId: getMyRole
+      summary: My role and my newest request
+      x-roles:
+      - patient
+      - staff
+      - accountant
+      - doctor
+      - admin
+      x-own-account: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyRole'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    post:
+      tags:
+      - Account
+      operationId: askForRole
+      summary: Ask to work at the clinic
+      x-roles:
+      - patient
+      - staff
+      - accountant
+      - doctor
+      - admin
+      x-own-account: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleRequestCreate'
+      responses:
+        '201':
+          description: Waiting for the owner
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleRequest'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /me/role-request/withdrawal:
+    post:
+      tags:
+      - Account
+      operationId: giveUpRole
+      summary: Take back my request, or give up my role
+      x-roles:
+      - patient
+      - staff
+      - accountant
+      - doctor
+      - admin
+      x-own-account: true
+      responses:
+        '200':
+          description: A patient again
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyRole'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /role-requests:
+    get:
+      tags:
+      - Staff
+      operationId: listRoleRequests
+      summary: Who asks to work at the clinic
+      x-roles:
+      - admin
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RoleRequest'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /role-requests/{requestId}:
+    patch:
+      tags:
+      - Staff
+      operationId: decideRole
+      summary: Approve, decline or end. Real accounts only by the owner, samples by any admin
+      x-roles:
+      - admin
+      parameters:
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 26
+          maxLength: 26
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleDecision'
+      responses:
+        '200':
+          description: Decided
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleRequest'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
         '429':
@@ -3564,6 +3743,90 @@ components:
           minLength: 1
           maxLength: 8000
           pattern: ^[A-Za-z0-9_=-]+$
+    RoleRequestCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - role
+      properties:
+        role:
+          type: string
+          enum:
+          - staff
+          - accountant
+          - doctor
+    RoleDecision:
+      type: object
+      additionalProperties: false
+      required:
+      - status
+      properties:
+        status:
+          type: string
+          enum:
+          - approved
+          - declined
+          - ended
+    RoleRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - name
+      - role
+      - status
+      - createdAt
+      - sample
+      - canDecide
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        name:
+          type: string
+          description: An alias, or a fictional name.
+          minLength: 1
+          maxLength: 80
+        role:
+          type: string
+          enum:
+          - staff
+          - accountant
+          - doctor
+        status:
+          type: string
+          enum:
+          - pending
+          - approved
+          - declined
+          - ended
+        createdAt:
+          type: string
+          format: date-time
+        sample:
+          type: boolean
+          description: Fictional. The open demo admin may decide only on these.
+        canDecide:
+          type: boolean
+    MyRole:
+      type: object
+      additionalProperties: false
+      required:
+      - role
+      properties:
+        role:
+          type: string
+          enum:
+          - patient
+          - staff
+          - accountant
+          - doctor
+          - admin
+        request:
+          oneOf:
+          - $ref: '#/components/schemas/RoleRequest'
+          - type: 'null'
     SessionCreate:
       type: object
       additionalProperties: false

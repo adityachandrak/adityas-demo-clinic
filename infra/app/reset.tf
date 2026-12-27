@@ -21,7 +21,7 @@ data "aws_iam_policy_document" "reset" {
   }
 
   statement {
-    actions   = ["cognito-idp:ListUsers", "cognito-idp:AdminDeleteUser"]
+    actions   = ["cognito-idp:ListUsers", "cognito-idp:ListUsersInGroup", "cognito-idp:AdminDeleteUser"]
     resources = [aws_cognito_user_pool.members.arn]
   }
 }
