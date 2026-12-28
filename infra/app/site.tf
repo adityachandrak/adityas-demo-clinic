@@ -53,6 +53,8 @@ locals {
   }
 }
 
+# Keep every file under 5 MB. A larger one is uploaded in parts, S3 then gives it an etag that is not
+# its MD5, and every plan shows it as changed.
 resource "aws_s3_object" "site" {
   # Known file types only, so stray files such as .DS_Store are never published.
   for_each = toset([
