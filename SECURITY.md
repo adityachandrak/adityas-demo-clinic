@@ -26,7 +26,7 @@ Everything in the demo is fictional. If you find real personal details in it, pl
 | One visitor uses up the demo or the free AI | A daily share for each visitor, and a daily cap for everyone | `test_security.py`, `test_assistant.py` |
 | A flood of requests costs money | Hard database capacity, and a breaker that switches the API off before the free compute ends | `scripts/breaker.sh test` |
 | Someone pays less by changing the amount | The amount comes from the database | `test_payments.py`, `check-security.sh` |
-| Someone gets a bill paid without paying, or with another bill's payment | A payment belongs to one bill and one patient, needs its code, and ends after 3 wrong ones or 10 minutes | `test_payments.py`, `check-security.sh` |
+| Someone gets a bill paid without paying, or with another bill's payment | A payment belongs to one bill and one patient, needs its code, and ends after 3 wrong ones or 10 minutes, even for the right code | `test_payments.py`, `check-security.sh` |
 | One bill counts twice in the income | One transaction that only the first can win | `test_payments.py` |
 | Medicine leaves the shelf without a bill, or one unit is promised twice | The reservation, the bill and the prescription are one transaction, and every stock change checks a version | `test_stock.py`, `check-security.sh` |
 | A visitor types a real card number | There is no field for it, and the API refuses it | `test_payments.py`, `clinic.spec.js`, `check-security.sh` |
@@ -41,7 +41,7 @@ Everything in the demo is fictional. If you find real personal details in it, pl
 ## Known limits
 
 - **Demo logins are public on purpose.** Anyone can be the demo admin, so visitors can see and change each other's
-  fictional entries until the nightly reset. A real clinic would need personal logins with a second factor.
+  fictional entries until the nightly reset. A real clinic would close them and keep only personal logins with a second factor.
 - **A second factor is a choice for patients.** The owner and everyone with a role must have it. Patient accounts hold no real data and are deleted within two days.
   Whoever loses the phone with the authenticator app cannot sign in; the account goes at night, or a new one can be made
   with another address.

@@ -46,12 +46,15 @@ locals {
     css   = "text/css; charset=utf-8"
     js    = "text/javascript; charset=utf-8"
     jpg   = "image/jpeg"
+    mp4   = "video/mp4"
     svg   = "image/svg+xml"
     txt   = "text/plain; charset=utf-8"
     woff2 = "font/woff2"
   }
 }
 
+# Keep every file under 5 MB. A larger one is uploaded in parts, S3 then gives it an etag that is not
+# its MD5, and every plan shows it as changed.
 resource "aws_s3_object" "site" {
   # Known file types only, so stray files such as .DS_Store are never published.
   for_each = toset([
