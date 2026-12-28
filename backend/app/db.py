@@ -54,7 +54,7 @@ def get(pk: str, sk: str = "META", fresh: bool = False) -> dict | None:
 
 
 def query(pk: str, begins: str = "", index: bool = False, newest: bool = False,
-          limit: int = 100, between: tuple[str, str] | None = None) -> list[dict]:
+          limit: int = 100, between: tuple[str, str] | None = None, fresh: bool = False) -> list[dict]:
     part, sort = ("GSI1PK", "GSI1SK") if index else ("PK", "SK")
     condition = Key(part).eq(pk)
     if between:
@@ -63,7 +63,9 @@ def query(pk: str, begins: str = "", index: bool = False, newest: bool = False,
         condition &= Key(sort).begins_with(begins)
     args = {"KeyConditionExpression": condition, "ScanIndexForward": not newest}
     if index:
-        args["IndexName"] = "GSI1"
+        args["IndexName"] = "GSI1"  # An index is always a moment behind.
+    elif fresh:
+        args["ConsistentRead"] = True
     items: list[dict] = []
     while len(items) < limit:
         page = table().query(**args, Limit=limit - len(items))
@@ -90,31 +92,47 @@ def get_many(pks: list[str]) -> list[dict]:
     return [found[pk] for pk in pks if pk in found]
 
 
-def put(item: dict, only_new: bool = False) -> dict:
-    clean = {key: value for key, value in item.items() if value is not None}
-    action = {"TableName": table().name, "Item": clean}
-    if only_new:
-        action["ConditionExpression"] = "attribute_not_exists(PK)"
-    return {"Put": action}
-
-
-def delete(pk: str, sk: str) -> dict:
-    return {"Delete": {"TableName": table().name, "Key": {"PK": pk, "SK": sk}}}
-
-
-def update(pk: str, sk: str = "META", when: dict | None = None, **values) -> dict:
-    """Sets attributes, and only succeeds while `when` still holds. None in `when` means: not set yet."""
-    names, params, sets, checks = {}, {}, [], ["attribute_exists(PK)"]
-    for i, (key, value) in enumerate(values.items()):
-        names[f"#s{i}"], params[f":s{i}"] = key, value
-        sets.append(f"#s{i} = :s{i}")
-    for i, (key, value) in enumerate((when or {}).items()):
+def _still(when: dict) -> tuple[list[str], dict, dict]:
+    """Checks that a row still looks as it did when it was read. None means: not set yet."""
+    names, params, checks = {}, {}, ["attribute_exists(PK)"]
+    for i, (key, value) in enumerate(when.items()):
         names[f"#w{i}"] = key
         if value is None:
             checks.append(f"attribute_not_exists(#w{i})")
             continue
         params[f":w{i}"] = value
         checks.append(f"#w{i} = :w{i}")
+    return checks, names, params
+
+
+def _only(when: dict) -> dict:
+    checks, names, params = _still(when)
+    return {"ConditionExpression": " AND ".join(checks), "ExpressionAttributeNames": names,
+            "ExpressionAttributeValues": params}
+
+
+def put(item: dict, only_new: bool = False, when: dict | None = None) -> dict:
+    """Writes the whole row. `when` works as in `update`, and needs at least one value that is not None."""
+    clean = {key: value for key, value in item.items() if value is not None}
+    action = {"TableName": table().name, "Item": clean}
+    if only_new:
+        action["ConditionExpression"] = "attribute_not_exists(PK)"
+    elif when:
+        action |= _only(when)
+    return {"Put": action}
+
+
+def delete(pk: str, sk: str, when: dict | None = None) -> dict:
+    return {"Delete": {"TableName": table().name, "Key": {"PK": pk, "SK": sk}, **(_only(when) if when else {})}}
+
+
+def update(pk: str, sk: str = "META", when: dict | None = None, **values) -> dict:
+    """Sets attributes, and only succeeds while `when` still holds. None in `when` means: not set yet."""
+    checks, names, params = _still(when or {})
+    sets = []
+    for i, (key, value) in enumerate(values.items()):
+        names[f"#s{i}"], params[f":s{i}"] = key, value
+        sets.append(f"#s{i} = :s{i}")
     return {"Update": {
         "TableName": table().name, "Key": {"PK": pk, "SK": sk},
         "UpdateExpression": "SET " + ", ".join(sets), "ConditionExpression": " AND ".join(checks),

@@ -19,10 +19,11 @@ Keys: `PK`, `SK`. One index, `GSI1` (`GSI1PK`, `GSI1SK`). Expiry attribute: `ttl
 | Simulated payment | `PAYMENT#<id>` | `META`: invoice, amount, code, tries left; deleted after a day | | |
 | Expense | `EXPENSES#<yyyy-mm>` | `<date>#<id>` | | |
 | Patient's invoice | `PATIENT#<id>` | `INV#<time>#<invoice id>` | | |
-| Stock item | `STOCK#<id>` | `META` | `STOCK` | `<name>#<id>` |
-| Stock batch | `STOCK#<id>` | `BATCH#<batch>` | | |
+| Stock item | `STOCK#<id>` | `META`: quantity, of which `reserved`, price if patients may get it | `STOCK` | `<name>#<id>` |
+| Stock batch | `STOCK#<id>` | `BATCH#<batch>`: quantity, reserved, expiry | | |
+| Medicine for a patient | `MEDICINE#<id>` | `META`: batches, bill, status, `takenAt` | `MEDICINES` | `<id>` |
 | Purchase order | `PO#<id>` | `META` | `POS` | `<id>` |
-| Service, doctor | `SERVICES`, `DOCTORS` | `<id>` | | |
+| Service, doctor | `SERVICES`, `DOCTORS` | `<id>`; a service lists its `supplies` | | |
 | Staff member | `STAFF#<id>` | `PROFILE` | `STAFF` | `<name>#<id>` |
 | Shift | `STAFF#<id>` | `SHIFT#<date>` | `ROSTER#<date>` | `<staff id>` |
 | Request to work here | `ROLE#<id>` | `META`: alias, role, status, `sample` | `ROLES` | `<id>` |
@@ -60,6 +61,14 @@ on `DAY#<date>`, followed by one batch read of the appointments.
 
 Paying updates the payment, the invoice and the audit log in one transaction, and only while the invoice still has the
 status that was read. If the front desk marks it as paid at the same moment, the first one wins and the other gets `409`.
+
+## Stock never drifts from the bills
+
+- An item carries a `version`. Every change reads the item and its batches, and saves only if the version is the same.
+- A prescription, its reservation and the line on the bill are one transaction. So are giving it back and taking it off
+  the bill, which also needs the bill to be unpaid. A payment at the same moment wins or loses as a whole.
+- Supplies leave the stock together with the draft bill of the visit and a `DONE` marker, so an event that AWS delivers
+  twice counts once.
 
 ## Conventions
 

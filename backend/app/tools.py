@@ -216,7 +216,7 @@ def clean_id(value: str) -> str:
 @tool("Medicine and supplies that are running low or expire within 30 days.", TEAM, ("get", "/stock"))
 def stock_to_watch(user: User, given: dict) -> dict:
     def view(item):
-        return {"item": item["name"], "left": f"{int(item['quantity'])} {item['unit']}",
+        return {"item": item["name"], "left": f"{stock.free(item)} {item['unit']}",
                 "reorder_at": int(item["reorderLevel"]), "next_expiry": item.get("nextExpiry")}
     return {"running_low": [view(item) for item in stock.list_stock("low", user)],
             "expiring_soon": [view(item) for item in stock.list_stock("expiring", user)]}

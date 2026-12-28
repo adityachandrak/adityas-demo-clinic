@@ -6,12 +6,15 @@ result is saved together with a DONE marker in one transaction, and a second run
 
 import json
 import os
+import random
+import time
 from datetime import date, timedelta
 
 import boto3
 
 import db
 import finance
+import medicine
 import stock
 from tools import moment, rupees, spoken
 
@@ -29,6 +32,17 @@ def once(key: str, *actions: dict) -> bool:
             return False
         raise  # Something else changed meanwhile. AWS tries again.
     return True
+
+
+def patiently(work):
+    """Someone else is changing the same shelf or bill at this moment, so read it again and retry."""
+    for attempt in range(5):
+        try:
+            return work()
+        except db.Conflict:
+            if attempt == 4:
+                raise  # AWS tries the whole event again.
+            time.sleep(random.uniform(0.05, 0.1) * 2**attempt)
 
 
 def message(patient_id: str, title: str, text: str) -> dict:
@@ -84,11 +98,33 @@ def completed(key: str, detail: dict) -> None:
     item, what = visit(detail)
     service = db.get("SERVICES", item["serviceId"])
     patient = db.get(f"PATIENT#{item['patientId']}", "PROFILE")
-    lines = [{"description": service["name"], "amountPaise": int(service["startingPricePaise"])}]
-    bill, actions = finance.new_invoice(patient, lines, ACTOR)
-    once(key, *actions, message(item["patientId"], "Thank you for your visit",
-                                f"Your bill of {rupees(bill['totalPaise'])} for {service['name']} is under Bills."),
-         feed("Draft bill", f"Made a draft bill of {rupees(bill['totalPaise'])} for {item['patientName']}."))
+    supplies = service.get("supplies", [])
+
+    def save() -> None:
+        lines = [{"description": service["name"], "amountPaise": int(service["startingPricePaise"])}]
+        bill, actions = finance.new_invoice(patient, lines, ACTOR)
+        used, short = [], []
+        for supply in supplies:
+            shelf, needed = stock.Shelf(supply["itemId"]), int(supply["quantity"])
+            got = min(needed, shelf.usable())
+            if got:
+                shelf.take(got)
+                actions += shelf.save()
+                used.append(f"{got} × {shelf.item['name']}")
+            if got < needed:
+                short.append(f"{needed - got} × {shelf.item['name']}")
+        if used:
+            actions += [feed("Treatment supplies", f"{service['name']}: {', '.join(used)} left the stock."),
+                        db.audit(ACTOR, "stock.use.visit", item["id"])]
+        if short:  # The visit is over, so the shelf was wrong. A person has to look.
+            actions.append(feed("Stock warning", f"{service['name']} needed {', '.join(short)} more than the stock "
+                                                 "shows. Please count it."))
+        once(key, *actions, message(item["patientId"], "Thank you for your visit",
+                                    f"Your bill of {rupees(bill['totalPaise'])} for {service['name']} is under Bills."),
+             feed("Draft bill", f"Made a draft bill of {rupees(bill['totalPaise'])} for {item['patientName']}."))
+    patiently(save)
+    for supply in supplies:
+        running_low(f"{key}#{supply['itemId']}", supply)
 
 
 def missed(key: str, detail: dict) -> None:
@@ -103,19 +139,78 @@ def paid(key: str, detail: dict) -> None:
         how = " paid online (demo)" if bill.get("method", "").startswith("online_") else ""
         once(key, message(bill["patientId"], "Payment received", f"{rupees(bill['totalPaise'])}{how}. Thank you."),
              feed("Receipt", f"Sent {bill['patientName']} a receipt for {rupees(bill['totalPaise'])}{how}."))
+        for medicine_id in dict.fromkeys(line["medicineId"] for line in bill["lines"] if line.get("medicineId")):
+            patiently(lambda medicine_id=medicine_id: sold(medicine_id))
+
+
+def names(record: dict) -> str:
+    return ", ".join(f"{int(line['quantity'])} × {line['name']}" for line in record["lines"])
+
+
+def sold(medicine_id: str) -> None:
+    record = db.get(f"MEDICINE#{medicine_id}", fresh=True)
+    if record and record["status"] == "reserved":  # The record itself makes a second run harmless.
+        db.write(*medicine.sell(record, ACTOR), feed("Medicine sold", f"{names(record)} paid, so it left the stock."))
+
+
+def reserved(key: str, detail: dict) -> None:
+    record = db.get(f"MEDICINE#{detail['medicineId']}", fresh=True)
+    if record and record["status"] != "released":
+        once(key, message(record["patientId"], "Your medicine is ready",
+                          f"{names(record)}, {rupees(record['totalPaise'])}. It is on your bill and waits at the front "
+                          "desk."),
+             feed("Medicine reserved", f"Kept {names(record)} for {record['patientName']} and added it to the bill."))
+
+
+def back_on_the_shelf(record: dict) -> list[dict]:
+    return [message(record["patientId"], "Medicine taken off your bill", f"{names(record)}. Nothing to pay for it."),
+            feed("Medicine released", f"{names(record)} is free again and off {record['patientName']}'s bill.")]
+
+
+def released(key: str, detail: dict) -> None:
+    record = db.get(f"MEDICINE#{detail['medicineId']}", fresh=True)
+    if record:
+        once(key, *back_on_the_shelf(record))
+
+
+def uncollected() -> int:
+    """Gives back what nobody collected or paid. Also ends a sale whose own event got lost."""
+    given_back = 0
+    for row in medicine.open_records():
+        def check(row=row) -> int:
+            record = db.get(row["PK"], fresh=True)
+            if not record or record["status"] != "reserved":
+                return 0
+            bill = medicine.bill_of(record)
+            if bill and bill["status"] == "paid":
+                sold(record["id"])
+            elif not record.get("takenAt") and moment(record["createdAt"]) < db.now() - medicine.RELEASE_AFTER:
+                db.write(*medicine.release(record, bill, ACTOR), *back_on_the_shelf(record))
+                return 1
+            return 0
+        given_back += patiently(check)
+    return given_back
+
+
+def received(key: str, detail: dict) -> None:
+    order = db.get(f"PO#{detail['orderId']}", fresh=True)
+    if order:
+        items = {item["id"]: item["name"] for item in db.get_many([f"STOCK#{line['itemId']}" for line in order["lines"]])}
+        what = ", ".join(f"{int(line['quantity'])} × {items.get(line['itemId'], 'item')}" for line in order["lines"][:5])
+        once(key, feed("Stock arrived", f"{what} from {order['supplier']}. The stock went up."))
 
 
 def running_low(key: str, detail: dict) -> bool:
     item = db.get(f"STOCK#{detail['itemId']}", fresh=True)
-    if not item or item["quantity"] > item["reorderLevel"]:
+    if not item or not stock.is_low(item):
         return False
     orders = db.query("POS", index=True, newest=True)
     if any(line["itemId"] == item["id"] for order in orders if order["status"] in ("draft", "approved")
            for line in order["lines"]):
         return False  # Already on its way.
-    quantity = max(int(item["reorderLevel"]) * 2 - int(item["quantity"]), 1)
+    quantity = max(int(item["reorderLevel"]) * 2 - stock.free(item), 1)
     order, actions = stock.new_order(SUPPLIER, [{"itemId": item["id"], "quantity": quantity}], ACTOR)
-    return once(key, *actions, feed("Low stock", f"{item['name']}: {int(item['quantity'])} left. Drafted an order for "
+    return once(key, *actions, feed("Low stock", f"{item['name']}: {stock.free(item)} left. Drafted an order for "
                                                  f"{quantity}; an admin approves it."))
 
 
@@ -143,13 +238,14 @@ def role_requested(key: str, detail: dict) -> None:
 def morning(key: str, detail: dict) -> None:
     today = db.today()
     tomorrow, sent, bills, orders = today + timedelta(days=1), 0, 0, 0
-    names = {doctor["id"]: doctor["name"] for doctor in db.query("DOCTORS")}
+    given_back = uncollected()  # First, so the counts below are right.
+    dentists = {doctor["id"]: doctor["name"] for doctor in db.query("DOCTORS")}
 
     def day(when: date) -> list[dict]:
         return db.get_many([f"APPT#{row['appointmentId']}" for row in db.query(f"DAY#{when}")])
     for item in day(tomorrow):
         if item["status"] == "booked":
-            what = f"{item['serviceName']} with {names.get(item['doctorId'], '')}, {spoken(moment(item['start']))}"
+            what = f"{item['serviceName']} with {dentists.get(item['doctorId'], '')}, {spoken(moment(item['start']))}"
             sent += once(f"remind#{item['id']}#{tomorrow}",
                          message(item["patientId"], "See you tomorrow", f"{what}. Please come ten minutes early."))
     last_month = today.replace(day=1) - timedelta(days=1)
@@ -160,11 +256,13 @@ def morning(key: str, detail: dict) -> None:
             bills += once(f"bill#{bill['id']}", message(bill["patientId"], "A bill is still open",
                                                         f"{rupees(bill['totalPaise'])} from {bill['createdAt'][:10]}."))
     items = db.query("STOCK", index=True)
-    low = [item for item in items if item["quantity"] <= item["reorderLevel"]]
+    low = [item for item in items if stock.is_low(item)]
     for item in low:
         orders += running_low(f"stock#{item['id']}#{today}", {"itemId": item["id"]})
     soon = [item["name"] for item in items if item.get("nextExpiry", "9") <= str(today + timedelta(days=30))]
-    once(f"morning#{key}", feed("Morning run", f"{sent} visit reminders, {bills} bill reminders, {orders} draft orders. "
+    owed = [record for record in medicine.open_records() if record["status"] == "reserved" and record.get("takenAt")]
+    once(f"morning#{key}", feed("Morning run", f"{sent} visit reminders, {bills} bill reminders, {orders} draft orders, {given_back} medicines "
+                                               f"given back, {len(owed)} taken but unpaid. "
                                                f"Expiring within 30 days: {', '.join(soon) or 'nothing'}."))
     # Marked first: one missing summary is better than two.
     if detail.get("email") and once(f"email#{today}"):
@@ -175,13 +273,15 @@ def morning(key: str, detail: dict) -> None:
                 "Good morning. This is the daily summary of your demo clinic. All numbers are fictional.", "",
                 f"Visits today: {len(visits)}", f"Reminders for tomorrow: {sent}",
                 f"Unpaid bills: {len(unpaid)}, {rupees(sum(int(bill['totalPaise']) for bill in unpaid))}",
+                f"Medicine taken but not paid: {len(owed)}, {rupees(sum(int(r['totalPaise']) for r in owed))}",
                 f"Running low: {', '.join(item['name'] for item in low) or 'nothing'}",
                 f"Expiring within 30 days: {', '.join(soon) or 'nothing'}"]))
 
 
 RULES = {"appointment.booked": booked, "appointment.moved": moved, "appointment.cancelled": cancelled,
          "appointment.completed": completed, "appointment.no_show": missed, "invoice.paid": paid,
-         "stock.low": running_low, "job.applied": applied, "role.requested": role_requested,
+         "stock.low": running_low, "medicine.reserved": reserved, "medicine.released": released,
+         "order.received": received, "job.applied": applied, "role.requested": role_requested,
          "morning": morning}
 
 

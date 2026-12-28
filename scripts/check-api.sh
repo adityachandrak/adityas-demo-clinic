@@ -1,6 +1,7 @@
 #!/bin/bash
 # Tries the live API the way the website will. Usage: scripts/check-api.sh https://<site>
-# It books one demo visit and cancels it again, and declines one simulated payment. SKIP_AI=1 leaves out the checks that use Google's free quota.
+# It cancels one demo visit and completes another, whose bill stays open until the nightly reset, and declines one
+# simulated payment. SKIP_AI=1 leaves out the checks that use Google's free quota.
 set -u
 SITE="${1:?Usage: scripts/check-api.sh https://your-site}"
 SITE="${SITE%/}"
@@ -111,6 +112,43 @@ call POST /appointments "$patient" "$visit"; expect 201 "patient books a slot"
 booked="$(read_json 'd["id"]')"
 call POST /appointments "$patient" "$visit"; expect 409 "same slot again: refused"
 call PATCH "/appointments/$booked" "$patient" '{"status":"cancelled"}'; expect 200 "patient cancels it"
+
+echo "Stock"
+# How many of an item are on the shelf, or reserved.
+shelf() { call GET /stock "$staff"; read_json "[i['$2'] for i in d if i['name'].startswith('$1')][0]"; }
+held="$(shelf Paracetamol reserved)"
+item="$(read_json '[i["id"] for i in d if i["name"].startswith("Paracetamol")][0]')"
+call GET /medicines "$staff"; expect 200 "front desk sees medicine to hand over or collect: $(read_json 'len(d)')"
+known="$(read_json 'json.dumps([m["id"] for m in d])')"
+call POST "/patients/$mine/prescriptions" "$doctor" \
+  "{\"medicines\":[{\"name\":\"x\",\"dosage\":\"Demo only\",\"days\":1,\"stockItemId\":\"$item\",\"quantity\":1}]}"
+expect 201 "dentist gives medicine from the clinic's stock"
+now="$(shelf Paracetamol reserved)"
+if [ "$now" -gt "$held" ] 2>/dev/null; then status=200; else status="$now reserved"; fi
+expect 200 "it is reserved at once"
+call GET /medicines "$staff"
+given="$(read_json "[m['id'] for m in d if m['id'] not in $known][0]")"
+call POST "/medicines/$given/cancellation" "$staff"; expect 200 "not wanted: the front desk takes it off the bill"
+now="$(shelf Paracetamol reserved)"
+[ "$now" = "$held" ] || status="$status, but $now reserved instead of $held"
+expect 200 "it is free again"
+
+gloves="$(shelf "Nitrile gloves" quantity)"
+call GET /services ""
+service="$(read_json '[s for s in d if s["name"] == "Check-up and advice"][0]["id"]')"
+call GET "/slots?date=$day&serviceId=$service" ""
+visit="$(read_json "json.dumps({**d[-1], 'serviceId': '$service'})")"
+call POST /appointments "$patient" "$visit"; expect 201 "patient books a check-up"
+booked="$(read_json 'd["id"]')"
+call PATCH "/appointments/$booked" "$staff" '{"status":"checked_in"}'; expect 200 "front desk checks them in"
+call PATCH "/appointments/$booked" "$staff" '{"status":"completed"}'; expect 200 "the visit is completed"
+for _ in $(seq 15); do
+  sleep 2
+  now="$(shelf "Nitrile gloves" quantity)"
+  if [ "$now" -lt "$gloves" ] 2>/dev/null; then break; fi
+done
+[ "$now" -lt "$gloves" ] 2>/dev/null || status="$status, but still $now"
+expect 200 "gloves left the stock by themselves: $gloves, now $now"
 
 echo "Pay now"
 call GET /invoices "$patient"

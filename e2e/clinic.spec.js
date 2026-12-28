@@ -271,7 +271,9 @@ test("the demo admin can try the approval on a sample", async ({ page }) => {
   await enter(page, "admin");
   await tab(page, "Team");
   const sample = page.locator("li", { hasText: "(sample)" });
-  const waiting = sample.filter({ has: page.getByRole("button", { name: "Approve" }) });
+  const waiting = sample.filter({
+    has: page.getByRole("button", { name: "Approve" }),
+  });
   await expect(waiting.first()).toBeVisible();
   const before = await waiting.count();
   await waiting.first().getByRole("button", { name: "Approve" }).click();
@@ -322,7 +324,9 @@ test.describe("Pay now", () => {
     await page.getByRole("link", { name: "Back to Bills" }).click();
     await expect(page.getByText(/Paid online by netbanking \(demo\)/).first()).toBeVisible();
     await tab(page, "Messages");
-    await expect(page.getByText(/paid online \(demo\)/).first()).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByText(/paid online \(demo\)/).first()).toBeVisible({
+      timeout: 25_000,
+    });
 
     // Nobody touches the admin's screen. It looks again every 30 seconds.
     await expect(income).not.toHaveText(before, { timeout: 40_000 });
@@ -332,6 +336,114 @@ test.describe("Pay now", () => {
     await expect(admin.getByText(/a receipt for .* paid online \(demo\)/).first()).toBeVisible();
     await desk.close();
   });
+});
+
+test("medicine goes from the prescription to the bill, the desk and off the shelf", async ({
+  page,
+  browser,
+}, info) => {
+  test.slow();
+  const open = async (role) => {
+    const other = await (await browser.newContext(info.project.use)).newPage();
+    await enter(other, role);
+    return other;
+  };
+  const medicine = "Amoxicillin 500 mg";
+  const row = (where, text) => where.locator(".rows > li", { hasText: text });
+  const desk = await open("front desk");
+  await tab(desk, "Stock");
+  const shelf = row(desk, `${medicine}`).filter({ hasText: "reorder at" });
+  const amount = async () => Number(/(\d+) strip/.exec(await shelf.locator(".what span").textContent())[1]);
+  await expect(shelf).toBeVisible();
+  const before = await amount();
+
+  await enter(page, "doctor");
+  await tab(page, "Patients");
+  await row(page, "Neha Verma").getByRole("button").click();
+  await page.getByRole("button", { name: "Write a prescription" }).click();
+  await page.getByLabel("Who gives it").selectOption({
+    label: await page.locator("option", { hasText: medicine }).textContent(),
+  });
+  await page.getByLabel("Quantity").fill("2");
+  await page.getByLabel("How to take it").fill("Twice a day");
+  await accessible(page);
+  await page.getByRole("button", { name: "Save prescription" }).click();
+  await expect(page.getByText("2 from the clinic, on the bill").first()).toBeVisible();
+
+  // The desk's own screen shows it without a click: it looks again every 30 seconds.
+  const waiting = row(desk, "Neha Verma").filter({
+    hasText: `2 × ${medicine}`,
+  });
+  await expect(waiting).toContainText("Not paid", { timeout: 40_000 });
+  await expect(shelf).toContainText(`${before - 2} strip free, 2 reserved`, {
+    timeout: 40_000,
+  });
+  await accessible(desk);
+  await waiting.getByRole("button", { name: "Handed over" }).click();
+  await expect(waiting.getByRole("button")).toHaveCount(0); // Now on the list of unpaid medicine.
+
+  await tab(desk, "Bills");
+  const bill = row(desk, "Neha Verma")
+    .filter({ hasText: `${medicine} × 2` })
+    .first(); // The newest. The other screen size made one too.
+  await bill.getByRole("button", { name: "Mark paid" }).click();
+  await expect(bill).toContainText("Paid");
+  await tab(desk, "Automation");
+  await expect(desk.getByText(`2 × ${medicine} paid, so it left the stock.`).first()).toBeVisible({
+    timeout: 25_000,
+  });
+  await tab(desk, "Stock");
+  await expect(shelf).toContainText(`${before - 2} strip, reorder at`, {
+    timeout: 40_000,
+  });
+  await expect(waiting).toHaveCount(0);
+  await desk.context().close();
+});
+
+test("a completed visit uses supplies, drafts the order, and the goods arrive", async ({
+  page,
+  browser,
+}, info) => {
+  test.skip(
+    info.project.name !== "desktop",
+    "The demo has one patient in the chair, and both screens share the clinic.",
+  );
+  test.slow();
+  const item = "Gutta-percha points";
+  await enter(page, "front desk");
+  const row = (text) => page.locator(".rows > li", { hasText: text });
+  if (
+    !(await row("Root canal").filter({ hasText: "Checked in" }).count()) &&
+    new Date(Date.now() + 19_800_000).getUTCDay() === 0
+  )
+    await page
+      .getByLabel("Day")
+      .fill(new Date(Date.now() + 19_800_000 - 86_400_000).toISOString().slice(0, 10));
+  await row("Priya Sharma").getByRole("button", { name: "Complete" }).click();
+  await tab(page, "Automation");
+  await expect(page.getByText(/Root canal: .*4 × Gutta-percha points.* left the stock/)).toBeVisible({
+    timeout: 25_000,
+  });
+  await tab(page, "Stock");
+  const order = row(`32 × ${item}`);
+  await expect(order).toContainText("Draft");
+
+  const admin = await (await browser.newContext(info.project.use)).newPage();
+  await enter(admin, "admin");
+  await tab(admin, "Stock");
+  await admin
+    .locator(".rows > li", { hasText: `32 × ${item}` })
+    .getByRole("button", { name: "Approve" })
+    .click();
+  await expect(admin.locator(".rows > li", { hasText: `32 × ${item}` })).toContainText("Approved");
+  await admin.context().close();
+
+  await order.getByRole("button", { name: "Received" }).click({ timeout: 40_000 });
+  await page.evaluate(() => scrollTo(0, 0)); // The menu on top must not half cover a button.
+  await accessible(page);
+  await page.getByRole("button", { name: "Add to stock" }).click();
+  await expect(order).toContainText("Received");
+  await expect(row(item).filter({ hasText: "reorder at" })).toContainText("60 piece");
 });
 
 test("a dentist opens a record and adds a note", async ({ page }) => {
@@ -360,7 +472,7 @@ const SCREENS = {
   patient: ["Visits", "My record", "Bills", "Messages", "AI assistant"],
   "front desk": ["Today", "Patients", "Bills", "Stock", "My shifts", "Automation"],
   doctor: ["Today", "Patients"],
-  accountant: ["Overview", "Expenses"],
+  accountant: ["Overview", "Expenses", "Stock"],
   admin: ["Overview", "Team", "Hiring", "Audit log"],
 };
 

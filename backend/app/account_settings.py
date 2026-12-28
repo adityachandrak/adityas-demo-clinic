@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 import accounts
 import db
+import medicine
 import roles
 import schemas as s
 from appointments import day_key
@@ -116,6 +117,7 @@ def delete_account(body: s.PasswordCheck, user: User = Owner):
     """Everything at once and for good. If a step fails, the account is still there to try again."""
     confirm_password(user, body.password)
     request = roles.current(user)
+    medicine.forget(user.patient_id, user.id)
     gone = everything_about(user.patient_id)
     if request:
         gone += [db.delete(request["PK"], "META"), *roles.off_the_team(request.get("staffId"))]

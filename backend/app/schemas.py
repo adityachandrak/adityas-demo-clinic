@@ -243,6 +243,15 @@ class Medicine(In):
     name: text(200)
     dosage: text(200)
     days: Annotated[int, Field(ge=1, le=90)]
+    # Both together mean that the clinic gives this medicine itself. The name then comes from our stock list.
+    stockItemId: Id | None = None
+    quantity: Annotated[int, Field(ge=1, le=20)] | None = None
+
+    @model_validator(mode="after")
+    def given_or_not(self):
+        if (self.stockItemId is None) != (self.quantity is None):
+            raise ValueError("send 'stockItemId' and 'quantity' together, or neither")
+        return self
 
 
 class PrescriptionCreate(In):
@@ -298,11 +307,17 @@ class InvoiceCreate(In):
     lines: Annotated[list[Line], Field(min_length=1, max_length=20)]
 
 
+class InvoiceLine(Out):
+    description: str
+    amountPaise: int
+    medicineId: str | None = None
+
+
 class Invoice(Out):
     id: str
     patientId: str
     patientName: str
-    lines: list[Line]
+    lines: list[InvoiceLine]
     totalPaise: int
     status: str
     createdAt: datetime
@@ -357,8 +372,10 @@ class StockItem(Out):
     name: str
     unit: str
     quantity: int
+    reserved: int = 0
     reorderLevel: int
     nextExpiry: date | None = None
+    pricePaise: int | None = None
 
 
 class StockMovement(In):
@@ -374,6 +391,38 @@ class StockMovement(In):
         return self
 
 
+class Supply(Out):
+    itemId: str
+    quantity: int
+
+
+class TreatmentSupplies(Out):
+    serviceId: str
+    serviceName: str
+    supplies: list[Supply]
+
+
+class MedicineLine(Out):
+    name: str
+    quantity: int
+
+
+class MedicineOrder(Out):
+    id: str
+    patientName: str
+    lines: list[MedicineLine]
+    totalPaise: int
+    invoiceId: str
+    status: Literal["reserved", "sold", "released"]
+    createdAt: datetime
+    takenAt: datetime | None = None
+
+
+class OrderReceipt(In):
+    batch: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9-]{1,40}$")]
+    expiry: date
+
+
 class OrderLine(In):
     itemId: Id
     quantity: Count
@@ -381,7 +430,7 @@ class OrderLine(In):
 
 class PurchaseOrderCreate(In):
     supplier: text(200)
-    lines: Annotated[list[OrderLine], Field(min_length=1, max_length=50)]
+    lines: Annotated[list[OrderLine], Field(min_length=1, max_length=40)]
 
 
 class PurchaseOrder(Out):

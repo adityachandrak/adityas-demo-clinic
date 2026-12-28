@@ -28,11 +28,23 @@ TEAM = [("Ananya Rao", "doctor"), ("Vikram Sethi", "doctor"), ("Meera Joshi", "s
 PATIENTS = ["Priya Sharma", "Arjun Mehta", "Neha Verma", "Karan Patel", "Ritu Singh", "Suresh Yadav", "Anjali Gupta",
             "Deepak Sahu", "Pooja Mishra", "Rahul Tiwari", "Sunita Devi", "Manish Agrawal", "Kiran Bai", "Nikhil Jain",
             "Farah Ali", "George Thomas", "Lakshmi Iyer", "Harpreet Kaur", "Sanjay Dubey", "Tara Bose"]
-STOCK = [("Lidocaine 2% cartridge", "cartridge", 120, 50), ("Amoxicillin 500 mg", "strip", 40, 30),
-         ("Ibuprofen 400 mg", "strip", 18, 25), ("Paracetamol 650 mg", "strip", 60, 30),
-         ("Chlorhexidine mouthwash", "bottle", 14, 10), ("Composite resin", "syringe", 9, 10),
-         ("Nitrile gloves", "box", 32, 15), ("Surgical masks", "box", 25, 10), ("Gutta-percha points", "box", 7, 5),
-         ("Suture 3-0", "piece", 45, 20), ("Fluoride varnish", "tube", 6, 8), ("Alginate", "pack", 11, 5)]
+# Name, unit, how many, reorder at, and a price in rupees for what may go home with a patient.
+STOCK = [("Lidocaine 2% cartridge", "cartridge", 120, 50, None), ("Amoxicillin 500 mg", "strip", 40, 30, 90),
+         ("Ibuprofen 400 mg", "strip", 18, 25, 25), ("Paracetamol 650 mg", "strip", 60, 30, 30),
+         ("Chlorhexidine mouthwash", "bottle", 14, 10, 120), ("Composite resin", "capsule", 9, 10, None),
+         ("Nitrile gloves", "pair", 320, 150, None), ("Surgical masks", "piece", 250, 100, None),
+         ("Gutta-percha points", "piece", 32, 30, None), ("Suture 3-0", "piece", 45, 20, None),
+         ("Fluoride varnish", "dose", 6, 8, None), ("Alginate", "pack", 11, 5, None)]
+# What one visit uses up. A made-up list for the demo: change it here, and the next reset puts it in place.
+ALWAYS = {"Nitrile gloves": 2, "Surgical masks": 2}
+SUPPLIES = {
+    "Cleaning and polishing": {"Fluoride varnish": 1}, "Children's dentistry": {"Fluoride varnish": 1},
+    "Tooth filling": {"Lidocaine 2% cartridge": 1, "Composite resin": 1},
+    "Root canal": {"Lidocaine 2% cartridge": 2, "Gutta-percha points": 4},
+    "Tooth removal": {"Lidocaine 2% cartridge": 2, "Suture 3-0": 1}, "Gum treatment": {"Lidocaine 2% cartridge": 2},
+    "Crown and bridge": {"Lidocaine 2% cartridge": 1, "Alginate": 1},
+    "Dental implant": {"Lidocaine 2% cartridge": 3, "Suture 3-0": 2}, "Dentures": {"Alginate": 2},
+    "Veneers": {"Lidocaine 2% cartridge": 1, "Alginate": 1}, "Braces": {"Alginate": 1}, "Clear aligners": {"Alginate": 1}}
 
 
 def rows(rng: random.Random, today) -> tuple[list[dict], dict]:
@@ -42,10 +54,13 @@ def rows(rng: random.Random, today) -> tuple[list[dict], dict]:
     def stamp(day, hour=12):
         return db.iso(datetime(day.year, day.month, day.day, hour, tzinfo=db.IST))
 
+    stock_ids = {name: new() for name, *_ in STOCK}
     services = []
     for name, category, rupees, minutes in SERVICES:
         services.append({"PK": "SERVICES", "SK": (key := new()), "id": key, "name": name, "category": category,
-                         "startingPricePaise": rupees * 100, "durationMinutes": minutes})
+                         "startingPricePaise": rupees * 100, "durationMinutes": minutes,
+                         "supplies": [{"itemId": stock_ids[item], "quantity": count}
+                                      for item, count in {**SUPPLIES.get(name, {}), **ALWAYS}.items()]})
     out += services
 
     team = []
@@ -74,26 +89,34 @@ def rows(rng: random.Random, today) -> tuple[list[dict], dict]:
     out += patients
     ids["patient"] = {"patientId": patients[0]["id"], "name": patients[0]["name"]}
 
-    def invoice(patient, service, day, paid):
-        key, at = new(), stamp(day, 13)
+    def invoice(patient, day, paid, *lines):
+        key, at = new(), min(stamp(day, 13), db.iso(db.now()))  # Never later than a bill made after the reset.
         out.append({"PK": f"INVOICE#{key}", "SK": "META", "GSI1PK": f"INVOICES#{day:%Y-%m}", "GSI1SK": f"{day}#{key}",
                     "id": key, "patientId": patient["id"], "patientName": patient["name"], "createdAt": at,
-                    "lines": [{"description": service["name"], "amountPaise": service["startingPricePaise"]}],
-                    "totalPaise": service["startingPricePaise"], "status": "paid" if paid else "issued"})
+                    "lines": list(lines), "totalPaise": sum(line["amountPaise"] for line in lines),
+                    "status": "paid" if paid else "issued"})
         out.append({"PK": patient["PK"], "SK": f"INV#{at}#{key}", "invoiceId": key})
+        return key
+
+    def visit_line(service):
+        return {"description": service["name"], "amountPaise": service["startingPricePaise"]}
 
     common = [service for service in services if service["durationMinutes"] <= 60 and
               service["startingPricePaise"] <= 800000]
     now, upcoming = db.now(), 0
+    # The demo patient is always in the chair for a root canal, so the front desk can press Complete and see the stock,
+    # the order and the bill change. Today, or on a Sunday the day before.
+    in_chair = next(day for day in (today - timedelta(days=back) for back in range(7)) if openings(day, 60))
     for offset in range(-14, 11):
         day = today + timedelta(days=offset)
         for doctor in doctors:
             taken: set = set()
-            for _ in range(5 if offset <= 0 else 3):
+            for turn in range(5 if offset <= 0 else 3):
+                here = day == in_chair and doctor is doctors[0] and turn == 0
                 # The demo patient gets two upcoming visits, so visitors have something to move or cancel.
                 demo = offset in (2, 3, 5, 6) and doctor is doctors[0] and not taken and upcoming < 2
-                patient = patients[0] if demo else rng.choice(patients if offset <= 0 else patients[1:])
-                service = rng.choice(common)
+                patient = patients[0] if demo or here else rng.choice(patients if offset <= 0 else patients[1:])
+                service = next(s for s in services if s["name"] == "Root canal") if here else rng.choice(common)
                 minutes = service["durationMinutes"]
                 options = [start for start in openings(day, minutes)
                            if not taken.intersection(lock_keys(doctor["id"], start, minutes))]
@@ -104,6 +127,7 @@ def rows(rng: random.Random, today) -> tuple[list[dict], dict]:
                 taken.update(lock_keys(doctor["id"], start, minutes))
                 past = start < now
                 status = rng.choices(["completed", "no_show"], [9, 1])[0] if past else "booked"
+                status = "checked_in" if here else status
                 out.append({"PK": f"APPT#{key}", "SK": "META", "GSI1PK": f"{patient['PK']}#APPTS",
                             "GSI1SK": db.iso(start), "id": key, "patientId": patient["id"],
                             "patientName": patient["name"], "doctorId": doctor["id"], "serviceId": service["id"],
@@ -113,13 +137,13 @@ def rows(rng: random.Random, today) -> tuple[list[dict], dict]:
                 out += [{"PK": pk, "SK": sk, "appointmentId": key}
                         for pk, sk in lock_keys(doctor["id"], start, minutes)]
                 if status == "completed":
-                    invoice(patient, service, day, rng.random() < 0.8)
+                    invoice(patient, day, rng.random() < 0.8, visit_line(service))
 
     for back in [day for day in range(15, 90) for _ in range(2)]:
-        invoice(rng.choice(patients), rng.choice(common), today - timedelta(days=back), rng.random() < 0.95)
+        invoice(rng.choice(patients), today - timedelta(days=back), rng.random() < 0.95, visit_line(rng.choice(common)))
     for name in ("Check-up and advice", "Digital X-ray", "Cleaning and polishing"):
         # So the demo patient always has something to try Pay now on.
-        invoice(patients[0], next(service for service in services if service["name"] == name), today, False)
+        invoice(patients[0], today, False, visit_line(next(s for s in services if s["name"] == name)))
     for month in range(3):
         day = today.replace(year=today.year - (today.month <= month), month=(today.month - month - 1) % 12 + 1, day=1)
         for category, rupees in [("Rent", 25000), ("Electricity", 4200), ("Dental supplies", 9800), ("Lab fees", 6500)]:
@@ -155,16 +179,32 @@ def rows(rng: random.Random, today) -> tuple[list[dict], dict]:
         key = new()
         out.append({"PK": demo["PK"], "SK": f"MSG#{at}#{key}", "id": key, "at": at, "title": title, "text": text})
 
+    # Medicine from yesterday: one that nobody collected, which the morning work gives back, and one still to be paid.
+    held = {}
+    for name, count, patient, taken in [("Paracetamol 650 mg", 2, patients[3], False),
+                                        ("Chlorhexidine mouthwash", 1, patients[6], True)]:
+        key, i = new(), [item[0] for item in STOCK].index(name)
+        price, at = STOCK[i][4] * 100 * count, db.iso(now - timedelta(hours=26))
+        held[name] = count
+        out.append({"PK": f"MEDICINE#{key}", "SK": "META", "GSI1PK": "MEDICINES", "GSI1SK": key, "id": key,
+                    "patientId": patient["id"], "patientName": patient["name"], "status": "reserved", "createdAt": at,
+                    "lines": [{"itemId": stock_ids[name], "name": name, "quantity": count,
+                               "parts": [{"batch": f"A{100 + i}", "quantity": count}]}], "totalPaise": price,
+                    "invoiceId": invoice(patient, today - timedelta(days=1), False, {
+                        "description": f"{name} × {count}", "amountPaise": price, "medicineId": key}),
+                    **({"takenAt": at} if taken else {})})
+
     items = []
-    for i, (name, unit, quantity, level) in enumerate(STOCK):
-        key, first = new(), quantity // 3
+    for i, (name, unit, quantity, level, rupees) in enumerate(STOCK):
+        key, first = stock_ids[name], quantity // 3
         near, far = today + timedelta(days=12 + 9 * i), today + timedelta(days=300 + 20 * i)
         batches = [("A" + str(100 + i), first, near), ("B" + str(100 + i), quantity - first, far)]
         items.append({"PK": f"STOCK#{key}", "SK": "META", "GSI1PK": "STOCK", "GSI1SK": f"{name.lower()}#{key}",
-                      "id": key, "name": name, "unit": unit, "quantity": quantity, "reorderLevel": level,
-                      "nextExpiry": str(near), "version": 1})
+                      "id": key, "name": name, "unit": unit, "quantity": quantity, "reserved": held.get(name, 0),
+                      "reorderLevel": level, "nextExpiry": str(near), "version": 1,
+                      **({"pricePaise": rupees * 100} if rupees else {})})
         out += [{"PK": f"STOCK#{key}", "SK": f"BATCH#{batch}", "batch": batch, "quantity": count,
-                 "expiry": str(expiry)} for batch, count, expiry in batches]
+                 "reserved": held.get(name, 0) if batch[0] == "A" else 0, "expiry": str(expiry)} for batch, count, expiry in batches]
     out += items
     for supplier, status, item in [("Sample Dental Supplies", "draft", items[2]),
                                    ("Sample Dental Supplies", "approved", items[5]),

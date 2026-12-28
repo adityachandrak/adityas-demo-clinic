@@ -28,9 +28,14 @@ import main  # noqa: E402
 import worker  # noqa: E402
 
 PORT, SITE = 8124, ROOT / "frontend/dist"
-one_at_a_time = threading.Lock()
+one_at_a_time = threading.Lock()  # The pretend database cannot take two at once.
 accounts.EMAILS_PER_VISITOR = 1000  # Every test comes from the same address.
 mimetypes.add_type("font/woff2", ".woff2")
+
+
+def work(event: dict) -> None:
+    with one_at_a_time:
+        worker.handler(event, None)
 
 
 def say(text: str) -> dict:
@@ -59,7 +64,7 @@ def google(path: str, body: dict, timeout: float = 0) -> dict:
 
 def announce(kind: str, **detail) -> None:
     event = {"id": db.new_id(), "detail-type": kind, "detail": detail}
-    threading.Timer(0.5, lambda: worker.handler(event, None)).start()
+    threading.Timer(0.5, lambda: work(event)).start()
 
 
 class Handler(BaseHTTPRequestHandler):

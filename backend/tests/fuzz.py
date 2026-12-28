@@ -55,7 +55,7 @@ def real_ids(clinic) -> dict[str, str]:
         return clinic.ok(200, "admin", "GET", f"/api/{path}")[0]["id"]
     return {"patientId": clinic.me["patient"]["patientId"], "jobId": first("jobs"), "itemId": first("stock"),
             "invoiceId": first("invoices"), "orderId": first("purchase-orders"), "staffId": first("staff"),
-            "tooth": "11", "requestId": first("role-requests")}
+            "tooth": "11", "medicineId": first("medicines"), "requestId": first("role-requests")}
 
 
 def attack(operation, clinic, ids: dict[str, str]) -> None:
