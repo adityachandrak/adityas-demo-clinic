@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aditya's Demo Clinic API
-  version: 0.13.0
+  version: 0.14.0
   description: 'Portfolio demo. Not a real clinic; all data is fictional.
 
     `x-roles` lists who may call an operation. Ownership rules are in permissions.md. `x-own-account`: only accounts
@@ -970,7 +970,7 @@ paths:
       tags:
       - Stock
       operationId: moveStock
-      summary: Receive, use or write off stock; 409 if it would go below zero
+      summary: Receive, use or write off stock; 409 if there is not enough that is free
       x-roles:
       - staff
       - admin
@@ -1094,6 +1094,178 @@ paths:
           $ref: '#/components/responses/TooMany'
         '409':
           $ref: '#/components/responses/Conflict'
+  /purchase-orders/{orderId}/receipt:
+    parameters:
+    - name: orderId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    post:
+      tags:
+      - Stock
+      operationId: receivePurchaseOrder
+      summary: The goods of an approved order arrived; every item goes up
+      x-roles:
+      - staff
+      - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderReceipt'
+      responses:
+        '200':
+          description: Received
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrder'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /treatment-supplies:
+    get:
+      tags:
+      - Stock
+      operationId: listTreatmentSupplies
+      summary: What each treatment uses up when a visit is completed
+      x-roles:
+      - staff
+      - accountant
+      - doctor
+      - admin
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TreatmentSupplies'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /medicines:
+    get:
+      tags:
+      - Stock
+      operationId: listMedicines
+      summary: Medicine from our own stock that still has to be handed over or paid
+      x-roles:
+      - staff
+      - admin
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MedicineOrder'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /medicines/{medicineId}/handover:
+    parameters:
+    - name: medicineId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    post:
+      tags:
+      - Stock
+      operationId: handOverMedicine
+      summary: The patient has it in hand now, paid or not
+      x-roles:
+      - staff
+      - admin
+      responses:
+        '200':
+          description: Handed over
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicineOrder'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /medicines/{medicineId}/cancellation:
+    parameters:
+    - name: medicineId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 26
+        maxLength: 26
+    post:
+      tags:
+      - Stock
+      operationId: cancelMedicine
+      summary: The patient does not want it. Back on the shelf and off the bill, unless paid or handed over
+      x-roles:
+      - staff
+      - admin
+      responses:
+        '200':
+          description: Released
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicineOrder'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooMany'
   /staff:
     get:
       tags:
@@ -2830,6 +3002,15 @@ components:
               days:
                 type: integer
                 minimum: 1
+              stockItemId:
+                type: string
+                minLength: 26
+                maxLength: 26
+                description: With `quantity`, the clinic gives this medicine itself. It is reserved and put on the bill.
+              quantity:
+                type: integer
+                minimum: 1
+                maximum: 20
             required:
             - name
             - dosage
@@ -2863,6 +3044,15 @@ components:
               days:
                 type: integer
                 minimum: 1
+              stockItemId:
+                type: string
+                minLength: 26
+                maxLength: 26
+                description: With `quantity`, the clinic gives this medicine itself. It is reserved and put on the bill.
+              quantity:
+                type: integer
+                minimum: 1
+                maximum: 20
             required:
             - name
             - dosage
@@ -3019,6 +3209,11 @@ components:
                 type: integer
                 minimum: 0
                 description: Amount in paise
+              medicineId:
+                type:
+                - string
+                - 'null'
+                description: Set when this line is medicine from the clinic's own stock
             required:
             - description
             - amountPaise
@@ -3226,17 +3421,29 @@ components:
         quantity:
           type: integer
           minimum: 0
+          description: Everything on the shelf, with what is reserved
+        reserved:
+          type: integer
+          minimum: 0
+          description: Promised to a patient and not paid yet
         reorderLevel:
           type: integer
           minimum: 0
         nextExpiry:
           type: string
           format: date
+        pricePaise:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          description: Price in paise of what may go home with a patient
       required:
       - id
       - name
       - unit
       - quantity
+      - reserved
       - reorderLevel
     StockMovement:
       type: object
@@ -3261,6 +3468,110 @@ components:
       required:
       - kind
       - quantity
+    TreatmentSupplies:
+      type: object
+      additionalProperties: false
+      properties:
+        serviceId:
+          type: string
+          minLength: 26
+          maxLength: 26
+        serviceName:
+          type: string
+        supplies:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              itemId:
+                type: string
+                minLength: 26
+                maxLength: 26
+              quantity:
+                type: integer
+                minimum: 1
+            required:
+            - itemId
+            - quantity
+          maxItems: 20
+      required:
+      - serviceId
+      - serviceName
+      - supplies
+    MedicineOrder:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 26
+          maxLength: 26
+        patientName:
+          type: string
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              name:
+                type: string
+              quantity:
+                type: integer
+                minimum: 1
+            required:
+            - name
+            - quantity
+          maxItems: 10
+        totalPaise:
+          type: integer
+          minimum: 0
+          description: Amount in paise
+        invoiceId:
+          type: string
+          minLength: 26
+          maxLength: 26
+        status:
+          type: string
+          description: Reserved until the bill is paid, then sold. Released when it went back on the shelf.
+          enum:
+          - reserved
+          - sold
+          - released
+        createdAt:
+          type: string
+          format: date-time
+        takenAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When the patient got it
+      required:
+      - id
+      - patientName
+      - lines
+      - totalPaise
+      - invoiceId
+      - status
+      - createdAt
+    OrderReceipt:
+      type: object
+      additionalProperties: false
+      properties:
+        batch:
+          type: string
+          minLength: 1
+          maxLength: 40
+          pattern: ^[A-Za-z0-9-]+$
+          description: One batch and expiry for everything in this delivery
+        expiry:
+          type: string
+          format: date
+      required:
+      - batch
+      - expiry
     PurchaseOrder:
       type: object
       additionalProperties: false
@@ -4033,7 +4344,7 @@ components:
             required:
             - itemId
             - quantity
-          maxItems: 100
+          maxItems: 40
     ShiftCreate:
       type: object
       additionalProperties: false

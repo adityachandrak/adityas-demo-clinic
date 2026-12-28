@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, HTTPException, Query
 
@@ -37,6 +37,27 @@ def new_invoice(patient: dict, lines: list[dict], actor: str) -> tuple[dict, lis
                   db.audit(actor, "invoice.create", key)]
 
 
+def open_bill_of_today(patient_id: str) -> dict | None:
+    """The newest bill from today that is not paid yet, so one visit does not end in many bills."""
+    for row in db.query(f"PATIENT#{patient_id}", "INV#", newest=True, limit=10):
+        bill = db.get(f"INVOICE#{row['invoiceId']}", fresh=True)
+        if bill and bill["status"] != "paid" and len(bill["lines"]) < 20 \
+                and datetime.fromisoformat(bill["createdAt"]).astimezone(db.IST).date() == db.today():
+            return bill
+    return None
+
+
+def change_lines(bill: dict, lines: list[dict]) -> dict:
+    """Only while the bill is unpaid and looks as it did when it was read."""
+    return db.put(bill | {"lines": lines, "totalPaise": sum(int(line["amountPaise"]) for line in lines)},
+                  when={"status": bill["status"], "lines": bill["lines"]})
+
+
+def remove(bill: dict) -> list[dict]:
+    return [db.delete(bill["PK"], "META", when={"status": bill["status"], "lines": bill["lines"]}),
+            db.delete(f"PATIENT#{bill['patientId']}", f"INV#{bill['createdAt']}#{bill['id']}")]
+
+
 @router.post("/invoices", response_model=s.Invoice, status_code=201)
 def create_invoice(body: s.InvoiceCreate, user: User = allow("staff", "accountant", "admin")):
     patient = db.get(f"PATIENT#{body.patientId}", "PROFILE")
@@ -55,7 +76,7 @@ def mark_paid(invoiceId: s.Id, body: s.PaymentCreate, user: User = allow("staff"
     if item["status"] == "paid":
         raise HTTPException(409, "This invoice is already paid.")
     paid = {"status": "paid", "method": body.method, "paidAt": db.iso(db.now())}
-    db.write(db.update(item["PK"], when={"status": item["status"]}, **paid),
+    db.write(db.update(item["PK"], when={"status": item["status"], "totalPaise": item["totalPaise"]}, **paid),
              db.audit(user.id, "invoice.paid", invoiceId))
     announce("invoice.paid", invoiceId=invoiceId)
     return item | paid

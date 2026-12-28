@@ -3,8 +3,10 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Path, Query
 
 import db
+import medicine
 import schemas as s
 from auth import User, allow
+from events import announce
 
 router = APIRouter(prefix="/patients")
 ToothNumber = Annotated[str, Path(pattern="^[1-4][1-8]$")]
@@ -72,9 +74,17 @@ def set_tooth(patientId: s.Id, tooth: ToothNumber, body: s.ToothUpdate, user: Us
 
 @router.post("/{patientId}/prescriptions", response_model=s.Prescription, status_code=201)
 def add_prescription(patientId: s.Id, body: s.PrescriptionCreate, user: User = allow("doctor")):
-    find(patientId, user)
+    """What the clinic gives itself is reserved and billed in the same transaction as the prescription."""
+    patient, medicines = find(patientId, user), body.model_dump(exclude_none=True)["medicines"]
+    given = [m for m in medicines if "stockItemId" in m]
+    record, actions, shelves = medicine.give(patient, given, user.id) if given else (None, [], [])
     key, at = db.new_id(), db.iso(db.now())
     item = {"PK": f"PATIENT#{patientId}", "SK": f"RX#{at}#{key}", "id": key, "doctorId": user.staff_id or user.id,
-            "createdAt": at, **body.model_dump()}
-    db.write(db.put(item), db.audit(user.id, "prescription.add", patientId))
+            "createdAt": at, "medicines": medicines}
+    db.write(db.put(item), *actions, db.audit(user.id, "prescription.add", patientId))
+    if record:
+        announce("medicine.reserved", medicineId=record["id"])
+    for shelf in shelves:
+        if shelf.ran_low():
+            announce("stock.low", itemId=shelf.item["id"])
     return item

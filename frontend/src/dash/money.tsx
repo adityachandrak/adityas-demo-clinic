@@ -250,6 +250,7 @@ export function Overview() {
   for (const bill of bills ?? []) {
     if (bill.status !== "paid") continue;
     for (const line of bill.lines) {
+      if (line.medicineId) continue; // Medicine is not a treatment.
       treatments.set(line.description, (treatments.get(line.description) ?? 0) + line.amountPaise);
     }
   }

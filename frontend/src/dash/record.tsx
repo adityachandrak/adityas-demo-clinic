@@ -4,10 +4,11 @@ import {
   type ClinicalRecord,
   type Patient,
   type Report,
+  type StockItem,
   type ToothStatus,
   type UploadLink,
 } from "../api";
-import { shortDate } from "../format";
+import { rupees, shortDate } from "../format";
 import {
   FormButton,
   Loading,
@@ -188,6 +189,41 @@ function Reports({ record, onChange }: { record: ClinicalRecord; onChange: () =>
   );
 }
 
+/** Either a medicine to buy elsewhere, or one from our own stock, which is reserved and billed at once. */
+function MedicineFields() {
+  const { data } = useData<StockItem[]>("/stock");
+  const [ours, setOurs] = useState("");
+  const free = (item: StockItem) => item.quantity - item.reserved;
+  return (
+    <>
+      <label>
+        Who gives it
+        <select name="stockItemId" value={ours} onChange={(event) => setOurs(event.target.value)}>
+          <option value="">The patient buys it elsewhere</option>
+          {data
+            ?.filter((item) => item.pricePaise && free(item) > 0)
+            .map((item) => (
+              <option key={item.id} value={item.id}>
+                The clinic: {item.name}, {rupees(item.pricePaise!)} a {item.unit}, {free(item)} free
+              </option>
+            ))}
+        </select>
+      </label>
+      {ours ? (
+        <label>
+          Quantity
+          <input name="quantity" type="number" min={1} max={20} defaultValue={1} required />
+        </label>
+      ) : (
+        <label>
+          Medicine
+          <input name="name" maxLength={200} required />
+        </label>
+      )}
+    </>
+  );
+}
+
 /** The full clinical record. Patients and Admin read it, doctors also write. */
 export function Record({ patientId, patient }: { patientId: string; patient?: Patient | null }) {
   const { role } = useClinic();
@@ -246,7 +282,10 @@ export function Record({ patientId, patient }: { patientId: string; patient?: Pa
                 {item.medicines.map((medicine) => (
                   <b key={medicine.name}>
                     {medicine.name}, {medicine.days} days
-                    <span>{medicine.dosage}</span>
+                    <span>
+                      {medicine.dosage}
+                      {medicine.quantity && `. ${medicine.quantity} from the clinic, on the bill`}
+                    </span>
                   </b>
                 ))}
                 <span>
@@ -264,16 +303,17 @@ export function Record({ patientId, patient }: { patientId: string; patient?: Pa
             hint={`Demo only, never for real use.${
               record.allergies.length ? ` This patient is allergic to ${record.allergies.join(", ")}.` : ""
             }`}
-            onSave={async ({ name: medicine, dosage, days }, token) => {
-              const medicines = [{ name: medicine, dosage, days: Number(days) }];
+            onSave={async ({ name: medicine, stockItemId, quantity, dosage, days }, token) => {
+              // The server puts in the name of a medicine from our stock.
+              const what = stockItemId
+                ? { name: "From our stock", stockItemId, quantity: Number(quantity) }
+                : { name: medicine };
+              const medicines = [{ ...what, dosage, days: Number(days) }];
               await api("POST", `${base}/prescriptions`, { token, body: { medicines } });
               await load();
             }}
           >
-            <label>
-              Medicine
-              <input name="name" maxLength={200} required autoFocus />
-            </label>
+            <MedicineFields />
             <label>
               How to take it
               <input name="dosage" maxLength={200} required />

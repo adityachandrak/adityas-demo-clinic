@@ -6,10 +6,24 @@ import { Act, FormButton, Loading, Panel, useClinic, useFresh, useServices } fro
 const RULES = [
   ["A visit is booked, moved or cancelled", "The patient gets a message."],
   ["A booked time becomes free", "The first person on the waitlist gets an offer."],
-  ["A visit is completed", "A draft bill is ready, and the patient is thanked."],
+  [
+    "A visit is completed",
+    "A draft bill is ready, the patient is thanked, and what the treatment used leaves the stock.",
+  ],
   ["A patient does not come", "They are invited to book again."],
-  ["A bill is paid", "The patient gets a receipt, also after Pay now."],
-  ["Stock falls to its reorder level", "A purchase order is drafted. An admin approves it."],
+  [
+    "A dentist gives medicine from our stock",
+    "It is reserved, joins today's bill, and the front desk sees it.",
+  ],
+  ["A bill is paid", "The patient gets a receipt, and medicine on the bill leaves the stock for good."],
+  [
+    "Medicine is not collected or paid for 24 hours",
+    "The morning work puts it back and takes it off the bill.",
+  ],
+  [
+    "Stock falls to its reorder level",
+    "A purchase order is drafted. An admin approves it, and Received puts it on the shelf.",
+  ],
   ["Every morning at 8:31", "Reminders for tomorrow, unpaid bills after a week, and a summary by email."],
 ] as const;
 

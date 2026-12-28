@@ -28,6 +28,7 @@ Everything in the demo is fictional. If you find real personal details in it, pl
 | Someone pays less by changing the amount | The amount comes from the database | `test_payments.py`, `check-security.sh` |
 | Someone gets a bill paid without paying, or with another bill's payment | A payment belongs to one bill and one patient, needs its code, and ends after 3 wrong ones or 10 minutes | `test_payments.py`, `check-security.sh` |
 | One bill counts twice in the income | One transaction that only the first can win | `test_payments.py` |
+| Medicine leaves the shelf without a bill, or one unit is promised twice | The reservation, the bill and the prescription are one transaction, and every stock change checks a version | `test_stock.py`, `check-security.sh` |
 | A visitor types a real card number | There is no field for it, and the API refuses it | `test_payments.py`, `clinic.spec.js`, `check-security.sh` |
 | The AI is talked into something | It has the user's own rights, changes nothing itself, and a person confirms every change | `test_assistant.py` |
 | Script injected into a page | React escapes text; a strict content policy allows only our own files | `check-security.sh` |

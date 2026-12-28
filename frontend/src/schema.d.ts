@@ -432,7 +432,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Receive, use or write off stock; 409 if it would go below zero */
+        /** Receive, use or write off stock; 409 if there is not enough that is free */
         post: operations["moveStock"];
         delete?: never;
         options?: never;
@@ -471,6 +471,97 @@ export interface paths {
         put?: never;
         /** Approve a draft */
         post: operations["approvePurchaseOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/purchase-orders/{orderId}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The goods of an approved order arrived; every item goes up */
+        post: operations["receivePurchaseOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/treatment-supplies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What each treatment uses up when a visit is completed */
+        get: operations["listTreatmentSupplies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/medicines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Medicine from our own stock that still has to be handed over or paid */
+        get: operations["listMedicines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/medicines/{medicineId}/handover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                medicineId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The patient has it in hand now, paid or not */
+        post: operations["handOverMedicine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/medicines/{medicineId}/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                medicineId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The patient does not want it. Back on the shelf and off the bill, unless paid or handed over */
+        post: operations["cancelMedicine"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1207,6 +1298,9 @@ export interface components {
                 name: string;
                 dosage: string;
                 days: number;
+                /** @description With `quantity`, the clinic gives this medicine itself. It is reserved and put on the bill. */
+                stockItemId?: string;
+                quantity?: number;
             }[];
         };
         Prescription: {
@@ -1215,6 +1309,9 @@ export interface components {
                 name: string;
                 dosage: string;
                 days: number;
+                /** @description With `quantity`, the clinic gives this medicine itself. It is reserved and put on the bill. */
+                stockItemId?: string;
+                quantity?: number;
             }[];
             doctorId: string;
             /** Format: date-time */
@@ -1259,6 +1356,8 @@ export interface components {
                 description: string;
                 /** @description Amount in paise */
                 amountPaise: number;
+                /** @description Set when this line is medicine from the clinic's own stock */
+                medicineId?: string | null;
             }[];
             /** @description Amount in paise */
             totalPaise: number;
@@ -1328,10 +1427,15 @@ export interface components {
             id: string;
             name: string;
             unit: string;
+            /** @description Everything on the shelf, with what is reserved */
             quantity: number;
+            /** @description Promised to a patient and not paid yet */
+            reserved: number;
             reorderLevel: number;
             /** Format: date */
             nextExpiry?: string;
+            /** @description Price in paise of what may go home with a patient */
+            pricePaise?: number | null;
         };
         StockMovement: {
             /** @enum {string} */
@@ -1340,6 +1444,43 @@ export interface components {
             batch?: string;
             /** Format: date */
             expiry?: string;
+        };
+        TreatmentSupplies: {
+            serviceId: string;
+            serviceName: string;
+            supplies: {
+                itemId: string;
+                quantity: number;
+            }[];
+        };
+        MedicineOrder: {
+            id: string;
+            patientName: string;
+            lines: {
+                name: string;
+                quantity: number;
+            }[];
+            /** @description Amount in paise */
+            totalPaise: number;
+            invoiceId: string;
+            /**
+             * @description Reserved until the bill is paid, then sold. Released when it went back on the shelf.
+             * @enum {string}
+             */
+            status: "reserved" | "sold" | "released";
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description When the patient got it
+             */
+            takenAt?: string | null;
+        };
+        OrderReceipt: {
+            /** @description One batch and expiry for everything in this delivery */
+            batch: string;
+            /** Format: date */
+            expiry: string;
         };
         PurchaseOrder: {
             id: string;
@@ -2552,6 +2693,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PurchaseOrder"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooMany"];
+        };
+    };
+    receivePurchaseOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderReceipt"];
+            };
+        };
+        responses: {
+            /** @description Received */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseOrder"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooMany"];
+        };
+    };
+    listTreatmentSupplies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TreatmentSupplies"][];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooMany"];
+        };
+    };
+    listMedicines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MedicineOrder"][];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooMany"];
+        };
+    };
+    handOverMedicine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                medicineId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Handed over */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MedicineOrder"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooMany"];
+        };
+    };
+    cancelMedicine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                medicineId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Released */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MedicineOrder"];
                 };
             };
             400: components["responses"]["Invalid"];

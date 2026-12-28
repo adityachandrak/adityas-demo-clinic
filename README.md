@@ -15,7 +15,8 @@ answers voice calls, automation, and releases that test and attack themselves.
 2. [Open the patient demo](https://d1p1k1aaguoxki.cloudfront.net/app.html), one click and no password. The confirmation is under Messages.
 3. In AI assistant, chat or start a call, in Hindi or English. It books only after you press Confirm.
 4. Under Bills, press Pay now. It is a simulation: no money moves, and it never asks for a real card.
-5. Switch to front desk, doctor, accountant or admin and see the same clinic from their side.
+5. As front desk, press Complete on Priya Sharma's root canal. The bill, the supplies and a new order follow by themselves.
+6. Switch to doctor, accountant or admin and see the same clinic from their side.
 
 | Admin | Dentist |
 | --- | --- |
@@ -98,6 +99,7 @@ k8s/               The API on Kubernetes, tested in CI
 12. [docs/PHASE-12.md](docs/PHASE-12.md): forgot password, authenticator app and delete my account.
 13. [docs/PHASE-13.md](docs/PHASE-13.md): asking to work at the clinic, and the owner's yes.
 14. [docs/PHASE-14.md](docs/PHASE-14.md): Pay now, simulated.
+15. [docs/PHASE-15.md](docs/PHASE-15.md): stock that follows visits, payments and deliveries.
 
 ## Design documents
 

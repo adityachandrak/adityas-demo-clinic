@@ -1,6 +1,7 @@
 #!/bin/bash
 # Tries simple attacks on the live demo and expects every one to fail. Usage: scripts/check-security.sh https://<site>
-# Needs the project's AWS login, to look up addresses. It leaves one fictional job in the admin dashboard until the nightly reset.
+# Needs the project's AWS login, to look up addresses. It leaves one fictional job and one draft
+# order in the admin dashboard until the nightly reset.
 set -u
 SITE="${1:?Usage: scripts/check-security.sh https://your-site}"
 SITE="${SITE%/}"
@@ -150,6 +151,31 @@ if [ -n "$bill" ]; then
 else
   echo "  --    the demo patient has no open bill, so four payment attacks were not tried"
 fi
+
+echo "Stock"
+for role in staff doctor; do
+  api POST /demo-session "" "{\"role\":\"$role\"}" > /dev/null
+  if [ "$role" = staff ]; then staff="$(field token)"; else doctor="$(field token)"; fi
+done
+get "$SITE/api/stock" -H "x-clinic-token: $staff" > /dev/null
+item="$(python3 -c '
+import json, sys
+print(next(i["id"] for i in json.load(open(sys.argv[1])) if i.get("pricePaise")))' "$WORK/body")"
+medicine="{\"name\":\"x\",\"dosage\":\"x\",\"days\":1,\"stockItemId\":\"$item\""
+status="$(api POST "/patients/$mine/prescriptions" "$patient" "{\"medicines\":[$medicine,\"quantity\":1}]}")"
+[ "$status" = 403 ]; result $? "a patient giving themselves medicine ($status)"
+status="$(api POST "/patients/$mine/prescriptions" "$doctor" "{\"medicines\":[$medicine,\"quantity\":1,\"pricePaise\":1}]}")"
+[ "$status" = 400 ]; result $? "setting the price of a medicine ($status)"
+status="$(api POST "/patients/$mine/prescriptions" "$doctor" "{\"medicines\":[$medicine,\"quantity\":99999}]}")"
+[ "$status" = 400 ]; result $? "reserving the whole shelf ($status)"
+status="$(api POST /medicines/00000000000000000000000000/handover "$patient" '')"
+[ "$status" = 403 ]; result $? "a patient handing over medicine ($status)"
+status="$(api POST /purchase-orders "$staff" "{\"supplier\":\"check-security.sh\",\"lines\":[{\"itemId\":\"$item\",\"quantity\":1}]}")"
+order="$(field id)"
+status="$(api POST "/purchase-orders/$order/approval" "$staff" '')"
+[ "$status" = 403 ]; result $? "the front desk approving its own order ($status)"
+status="$(api POST "/purchase-orders/$order/receipt" "$staff" '{"batch":"X-1","expiry":"2099-01-01"}')"
+[ "$status" = 409 ]; result $? "receiving goods nobody approved ($status)"
 
 echo "Hostile input"
 status="$(api POST /appointments "$patient" '{"doctorId":"00000000000000000000000000","serviceId":"00000000000000000000000000","start":"9999-12-31T23:59:59Z"}')"

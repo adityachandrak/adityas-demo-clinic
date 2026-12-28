@@ -15,6 +15,7 @@ import assistant
 import automation
 import db
 import finance
+import medicine
 import patients
 import payments
 import people
@@ -75,7 +76,7 @@ def health():
     return {"status": "healthy", "database": "ok"}
 
 
-for module in (public, accounts, account_settings, roles, appointments, patients, reports, finance, payments, stock,
+for module in (public, accounts, account_settings, roles, appointments, patients, reports, finance, payments, medicine, stock,
                people, assistant, automation):
     app.include_router(module.router, prefix="/api")
 

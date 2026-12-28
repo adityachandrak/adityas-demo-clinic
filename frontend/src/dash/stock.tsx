@@ -1,16 +1,73 @@
 import { useState } from "react";
-import { api, type PurchaseOrder, type StockItem } from "../api";
-import { dayFrom, shortDate, words } from "../format";
-import { Act, FormButton, Loading, Panel, useClinic, useData } from "./ui";
+import { api, type MedicineOrder, type PurchaseOrder, type StockItem, type TreatmentSupplies } from "../api";
+import { dayFrom, rupees, shortDate, words } from "../format";
+import { Act, FormButton, Loading, Panel, useClinic, useData, useFresh } from "./ui";
+
+/** Visits, payments and other people change the stock too, so it looks again by itself. */
+const SECONDS = 30;
+
+/** Medicine the clinic gives out itself: reserved with the prescription, sold when the bill is paid. */
+function Medicines({ onChange }: { onChange: () => Promise<void> }) {
+  const { data, problem, load } = useFresh<MedicineOrder[]>("/medicines", SECONDS);
+  if (!data) return <Loading problem={problem} retry={load} />;
+  const act = (order: MedicineOrder, what: "handover" | "cancellation") => async (token: string) => {
+    try {
+      await api("POST", `/medicines/${order.id}/${what}`, { token });
+    } finally {
+      await Promise.all([load(), onChange()]);
+    }
+  };
+  const list = (orders: MedicineOrder[]) => (
+    <ul className="rows">
+      {orders.map((order) => (
+        <li key={order.id}>
+          <div className="what">
+            <b>{order.patientName}</b>
+            <span>
+              {order.lines.map((line) => `${line.quantity} × ${line.name}`).join(", ")},{" "}
+              {rupees(order.totalPaise)}, {shortDate(order.createdAt)}
+            </span>
+          </div>
+          <span className={`tag ${order.status === "sold" ? "completed" : "warn"}`}>
+            {order.status === "sold" ? "Paid" : "Not paid"}
+          </span>
+          {!order.takenAt && <Act label="Handed over" primary work={act(order, "handover")} />}
+          {!order.takenAt && order.status === "reserved" && (
+            <Act label="Not wanted" work={act(order, "cancellation")} />
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+  const waiting = data.filter((order) => !order.takenAt);
+  const unpaid = data.filter((order) => order.takenAt);
+  return (
+    <>
+      <Panel
+        title="Medicine to hand over"
+        hint="Reserved by a dentist's prescription and already on the bill. Not collected and not paid within 24 hours, it goes back on the shelf by itself."
+      >
+        {waiting.length ? list(waiting) : <p>Nothing is waiting.</p>}
+      </Panel>
+      <Panel
+        title="Unpaid medicine"
+        hint="The patient has it, but the bill is open. It leaves this list when the bill is paid."
+      >
+        {unpaid.length ? list(unpaid) : <p>Everything is paid.</p>}
+      </Panel>
+    </>
+  );
+}
 
 export function Stock() {
   const { role } = useClinic();
   const [filter, setFilter] = useState("");
-  const { data, problem, load } = useData<StockItem[]>("/stock");
+  const { data, problem, load } = useFresh<StockItem[]>("/stock", SECONDS);
   const canChange = role === "staff" || role === "admin";
-  const orders = useData<PurchaseOrder[]>(role === "doctor" ? "" : "/purchase-orders");
+  const orders = useFresh<PurchaseOrder[]>(role === "doctor" ? "" : "/purchase-orders", SECONDS);
+  const treatments = useData<TreatmentSupplies[]>("/treatment-supplies");
   if (!data) return <Loading problem={problem} retry={load} />;
-  const low = (item: StockItem) => item.quantity <= item.reorderLevel;
+  const low = (item: StockItem) => item.quantity - item.reserved <= item.reorderLevel;
   const expiring = (item: StockItem) => Boolean(item.nextExpiry && item.nextExpiry <= dayFrom(30));
   const shown = data.filter((item) =>
     filter === "low" ? low(item) : filter === "expiring" ? expiring(item) : true,
@@ -18,6 +75,7 @@ export function Stock() {
   const name = (id: string) => data.find((item) => item.id === id)?.name ?? "Item";
   return (
     <>
+      {canChange && <Medicines onChange={load} />}
       <Panel title="Medicine and stock">
         <div className="chips gap" role="group" aria-label="Filter stock">
           {[
@@ -42,7 +100,8 @@ export function Stock() {
               <div className="what">
                 <b>{item.name}</b>
                 <span>
-                  {item.quantity} {item.unit}, reorder at {item.reorderLevel}
+                  {item.quantity - item.reserved} {item.unit}
+                  {item.reserved > 0 && ` free, ${item.reserved} reserved`}, reorder at {item.reorderLevel}
                   {item.nextExpiry && `, next expiry ${shortDate(item.nextExpiry)}`}
                 </span>
               </div>
@@ -91,7 +150,10 @@ export function Stock() {
         </ul>
       </Panel>
       {orders.data && (
-        <Panel title="Purchase orders" hint="The front desk drafts an order, and Admin approves it.">
+        <Panel
+          title="Purchase orders"
+          hint="Drafted by hand, or by itself when stock runs low. Admin approves, and the front desk marks what arrives."
+        >
           {canChange && (
             <FormButton
               label="Draft an order"
@@ -142,6 +204,62 @@ export function Stock() {
                     }}
                   />
                 )}
+                {order.status === "approved" && canChange && (
+                  <FormButton
+                    label="Received"
+                    plain
+                    save="Add to stock"
+                    hint="Everything on this order goes on the shelf. Batch and expiry are on the box."
+                    onSave={async ({ batch, expiry }, token) => {
+                      await api("POST", `/purchase-orders/${order.id}/receipt`, {
+                        token,
+                        body: { batch, expiry },
+                      });
+                      await Promise.all([orders.load(), load()]);
+                    }}
+                  >
+                    <label>
+                      Batch
+                      <input
+                        name="batch"
+                        pattern="[A-Za-z0-9\-]{1,40}"
+                        title="Letters, digits and hyphens"
+                        defaultValue={`PO-${order.id.slice(-6)}`}
+                        required
+                      />
+                    </label>
+                    <label>
+                      Expiry
+                      <input
+                        name="expiry"
+                        type="date"
+                        min={dayFrom(1)}
+                        defaultValue={dayFrom(365)}
+                        required
+                      />
+                    </label>
+                  </FormButton>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+      {treatments.data && (
+        <Panel
+          title="What each treatment uses"
+          hint="Leaves the stock by itself when a visit is completed. A made-up list for this demo."
+        >
+          <ul className="rows tight">
+            {treatments.data.map((treatment) => (
+              <li key={treatment.serviceId}>
+                <div className="what">
+                  <b>{treatment.serviceName}</b>
+                  <span>
+                    {treatment.supplies.map((line) => `${line.quantity} × ${name(line.itemId)}`).join(", ") ||
+                      "Nothing"}
+                  </span>
+                </div>
               </li>
             ))}
           </ul>

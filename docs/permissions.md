@@ -14,7 +14,8 @@ hiding a button in the UI is never the control. Anything not listed is denied.
 | Invoices | Own: read, pay in a simulation | Create draft, mark paid | All: read, write | Read | All: read, write |
 | Expenses, payroll, reports | None | None | Read, write | None | Read, write |
 | Medicine and stock | None | Read, write | Read | Read | Read, write |
-| Purchase orders | None | Draft | Read | None | Approve |
+| Medicine for patients | Own: on the bill | Hand over, take back | None | Give, with a prescription | Hand over, take back |
+| Purchase orders | None | Draft, receive | Read | None | Draft, approve, receive |
 | Staff, shifts, leave | None | Own: read, request leave | Own: read, request leave | Own: read, request leave | All: read, write |
 | Requests to work here | Own: ask, take back | Own: give up the role | Own: give up the role | Own: give up the role | Demo admin: decide on samples. Owner: decide on all |
 | Hiring | None | None | None | None | Read, write. Added jobs never appear on the public page |
@@ -52,6 +53,9 @@ hiding a button in the UI is never the control. Anything not listed is denied.
   the owner's. It never sends anything to an address that a visitor typed.
 - Only the patient can pay a bill online, and only their own; another patient's bill gets `404`. The amount comes from the
   database. Online payments are simulated: no money moves, and a card number, UPI ID or bank detail is refused.
+- Only a dentist gives out medicine. The price and name come from the stock list. The front desk sees what to hand over and
+  whether it is paid, never the prescription.
+- The front desk drafts and receives orders but cannot approve them, so one person alone cannot buy anything.
 - Phone numbers, emails and dates of birth are never sent to the AI.
 - Public demo logins see fictional data only, cannot manage users, and are reset nightly.
 - The owner's account requires the authenticator app and is separate from the demo Admin.
