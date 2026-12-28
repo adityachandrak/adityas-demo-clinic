@@ -46,6 +46,7 @@ locals {
     css   = "text/css; charset=utf-8"
     js    = "text/javascript; charset=utf-8"
     jpg   = "image/jpeg"
+    mp4   = "video/mp4"
     svg   = "image/svg+xml"
     txt   = "text/plain; charset=utf-8"
     woff2 = "font/woff2"

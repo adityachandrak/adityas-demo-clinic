@@ -141,15 +141,21 @@ if [ -n "$bill" ]; then
   [ "$status" = 201 ] && [ "$(field amountPaise)" = "$total" ]
   result $? "changing the amount: still $total paise ($status)"
   payment="/invoices/$bill/online-payments/$(field id)/decision"
-  wrong="$(python3 -c 'import sys; print("%06d" % ((int(sys.argv[1]) + 1) % 1000000))' "$(field demoCode)")"
+  code="$(field demoCode)"
+  wrong="$(python3 -c 'import sys; print("%06d" % ((int(sys.argv[1]) + 1) % 1000000))' "$code")"
   status="$(api POST "$payment" "$patient" "{\"approve\":true,\"method\":\"upi\",\"code\":\"$wrong\"}")"
   [ "$status" = 400 ]; result $? "paying with a wrong code ($status)"
   status="$(api POST "$payment" "$patient" '{"approve":true,"method":"upi","status":"paid"}')"
   [ "$status" = 400 ]; result $? "saying it is paid without a code ($status)"
   status="$(api POST "$payment" "$patient" '{"approve":true,"method":"card","code":"000000","cardNumber":"0000"}')"
   [ "$status" = 400 ]; result $? "a card number is not even accepted ($status)"
+  # Two more wrong codes end the payment, so guessing on is pointless: even the right code comes too late.
+  guess="{\"approve\":true,\"method\":\"upi\",\"code\":\"$wrong\"}"
+  for _ in 1 2; do api POST "$payment" "$patient" "$guess" > /dev/null; done
+  status="$(api POST "$payment" "$patient" "{\"approve\":true,\"method\":\"upi\",\"code\":\"$code\"}")"
+  [ "$status" = 409 ]; result $? "guessing the code again and again: over after 3 ($status)"
 else
-  echo "  --    the demo patient has no open bill, so four payment attacks were not tried"
+  echo "  --    the demo patient has no open bill, so five payment attacks were not tried"
 fi
 
 echo "Stock"

@@ -1104,6 +1104,15 @@ input[type="time"] {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+.film {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 16px;
+  aspect-ratio: 16 / 9;
+  border-radius: 18px;
+  background: var(--ink);
+}
 .steps {
   margin: 14px 0 0;
   padding-left: 22px;

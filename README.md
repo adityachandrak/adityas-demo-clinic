@@ -1,11 +1,15 @@
 # Aditya's Demo Clinic
 
 A dental clinic platform on AWS: a public website with real booking, five role dashboards, an AI that chats and
-answers voice calls, automation, and releases that test and attack themselves.
+answers voice calls, visitors' own accounts, simulated payments, stock that follows by itself, and releases that are tested
+and attacked.
 
 **[Open the live demo](https://d1p1k1aaguoxki.cloudfront.net)** · [How it works](https://d1p1k1aaguoxki.cloudfront.net/about.html) · [Security](SECURITY.md)
 
 [![The website: a 3D clinic behind glass cards](docs/images/home.jpg)](https://d1p1k1aaguoxki.cloudfront.net)
+
+**[Watch one visit go through the whole clinic](https://d1p1k1aaguoxki.cloudfront.net/about.html)**, in under two minutes: sign-up, booking, bill,
+supplies, medicine, payment.
 
 > Portfolio project by Aditya Kumar. Not a real clinic. All people, prices and records are fictional.
 
@@ -17,10 +21,15 @@ answers voice calls, automation, and releases that test and attack themselves.
 4. Under Bills, press Pay now. It is a simulation: no money moves, and it never asks for a real card.
 5. As front desk, press Complete on Priya Sharma's root canal. The bill, the supplies and a new order follow by themselves.
 6. Switch to doctor, accountant or admin and see the same clinic from their side.
+7. Or press Create account and make your own, with a code by email and an authenticator app.
 
-| Admin | Dentist |
+| Admin | One completed visit |
 | --- | --- |
-| ![Income, expenses and top treatments](docs/images/admin.jpg) | ![Dental chart and notes](docs/images/record.jpg) |
+| ![Income, expenses and top treatments](docs/images/admin.jpg) | ![The supplies, the bill and the order that followed by themselves](docs/images/automation.jpg) |
+
+| Simulated payment | Dentist |
+| --- | --- |
+| ![Approving a payment with a demo code](docs/images/pay.jpg) | ![Dental chart and notes](docs/images/record.jpg) |
 
 ## Architecture
 
@@ -48,6 +57,8 @@ flowchart LR
 | Serverless | A demo is idle most of the day; Lambda bills only while it works | A slower first request |
 | One DynamoDB table | Each screen is one or two reads, and a booking is one transaction | New kinds of questions need a new index |
 | Kubernetes only in CI | A cluster on AWS bills by the hour; the API still runs in a real one on every pull request | It shows the skill, not production traffic |
+| Payments are simulated | A real payment company needs a registered business. The server still sets the amount and checks a code | It proves the flow, not a bank connection |
+| A role needs the owner's yes | People who may choose their own role would choose admin | The owner has to answer requests |
 | The AI only proposes | A language model can be talked into things, so a person confirms every change | One more click |
 | Two GitHub roles, no stored key | The release role can replace code and nothing else, after approval | Infrastructure changes are applied by hand |
 | Cost breaker | A flood of requests would otherwise be paid by one person | The API can go dark for a day |
@@ -59,7 +70,7 @@ flowchart LR
 | Frontend | React, TypeScript, Vite, Three.js, hand-written CSS |
 | Backend | Python, FastAPI on AWS Lambda |
 | Data | DynamoDB (single table), S3 |
-| Auth | Amazon Cognito |
+| Auth | Amazon Cognito: codes by email, authenticator app, roles that only the owner gives |
 | Automation | EventBridge events and schedule, AWS Lambda worker, SQS for failures |
 | Edge | CloudFront with AWS WAF |
 | Infrastructure | Terraform |
@@ -100,6 +111,7 @@ k8s/               The API on Kubernetes, tested in CI
 13. [docs/PHASE-13.md](docs/PHASE-13.md): asking to work at the clinic, and the owner's yes.
 14. [docs/PHASE-14.md](docs/PHASE-14.md): Pay now, simulated.
 15. [docs/PHASE-15.md](docs/PHASE-15.md): stock that follows visits, payments and deliveries.
+16. [docs/PHASE-16.md](docs/PHASE-16.md): the last tests, and how to show the demo.
 
 ## Design documents
 
@@ -113,4 +125,4 @@ The assistant's region check uses [IP Geolocation by DB-IP](https://db-ip.com) (
 ## How it was built
 
 Designed, deployed and operated by Aditya Kumar, with AI coding tools as help. It is a demo: before real patients it
-would need personal logins with a second factor, backups, a paid AI plan, legal advice and an independent audit.
+would need closed logins instead of open demo roles, a licensed payment company, backups, a paid AI plan, legal advice and an independent audit.

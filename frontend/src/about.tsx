@@ -48,7 +48,7 @@ const LAYERS: [string, [string, string][]][] = [
     [
       ["S3", "Website files, private"],
       ["Lambda API", "Python and FastAPI"],
-      ["Cognito", "Sign-in and roles"],
+      ["Cognito", "Sign-in, codes and roles"],
     ],
   ],
   [
@@ -56,7 +56,7 @@ const LAYERS: [string, [string, string][]][] = [
     [
       ["DynamoDB", "One table, no double booking"],
       ["EventBridge", "Events and a morning clock"],
-      ["Lambda worker", "Messages, draft bills, orders"],
+      ["Lambda worker", "Messages, bills, stock, orders"],
       ["Gemini", "Chat and voice, through tools"],
     ],
   ],
@@ -76,8 +76,16 @@ const DECISIONS: [string, string][] = [
     "The model can read and prepare. Only a button press changes a visit, and the API checks the person's role again.",
   ],
   [
-    "One database transaction per booking",
-    "The visit and its time slots are saved together or not at all. Two people can never get the same slot.",
+    "All or nothing in the database",
+    "A visit is saved with its time slots, a payment with its bill, and medicine with its stock. Two people can never get the same slot, and no bill is paid twice.",
+  ],
+  [
+    "The server decides who you are",
+    "Every new account is a patient. To work here, people need an authenticator app and the owner's yes. The browser cannot give itself a role.",
+  ],
+  [
+    "Payments are simulated",
+    "The steps are real: the server sets the amount and checks a code. But no payment company is connected, no money moves, and there is no field for a real card.",
   ],
   [
     "No cloud key in GitHub",
@@ -87,6 +95,19 @@ const DECISIONS: [string, string][] = [
     "A breaker for the bill",
     "If someone floods the API, it switches itself off before the free allowance ends. The website stays up.",
   ],
+];
+
+const TESTS: [string, string][] = [
+  [
+    "On every change",
+    "Server tests, a real browser on a desktop and a phone screen, and accessibility rules on every screen.",
+  ],
+  ["Odd requests", "Thousands of generated requests go to the API. None may end in a server error."],
+  [
+    "Attacks",
+    "A script attacks the live site: forged logins, changed amounts, guessed codes. Every attack must fail.",
+  ],
+  ["Every day", "GitHub compares AWS with the code and reports any difference."],
 ];
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -118,7 +139,17 @@ function About() {
             </a>
           </div>
         </div>
-        <Section title="Try it in two minutes">
+        <Section title="Watch it in two minutes">
+          <p>
+            One visit goes through the whole clinic: sign-up, booking, bill, supplies, medicine and payment.
+            The film has captions in the picture and no sound. The steps below tell the same story.
+          </p>
+          <video className="film" controls muted playsInline preload="none" poster="/demo.jpg">
+            <source src="/demo.mp4" type="video/mp4" />
+            <a href="/demo.mp4">Download the film</a>
+          </video>
+        </Section>
+        <Section title="Try it yourself">
           <ol className="steps">
             <li>
               <a href="/#book">Book a visit</a>. The slot is really reserved, and nobody else can take it.
@@ -128,7 +159,13 @@ function About() {
               itself.
             </li>
             <li>In AI assistant, ask for another time, or start a call. Hindi and English both work.</li>
-            <li>Switch to the front desk, pick that day, and find the same visit there.</li>
+            <li>
+              Switch to the front desk and press Complete on Priya Sharma's root canal. The bill, the supplies
+              and a new order follow by themselves.
+            </li>
+            <li>As the patient again, open Bills and press Pay now. It is a simulation: no money moves.</li>
+            <li>Switch to admin. The income has changed, and Automation and Audit log show each step.</li>
+            <li>Or make your own account, with a code by email and an authenticator app.</li>
           </ol>
         </Section>
         <Live />
@@ -163,11 +200,21 @@ function About() {
             ))}
           </dl>
         </Section>
+        <Section title="How it is tested">
+          <dl className="decisions">
+            {TESTS.map(([title, what]) => (
+              <div key={title}>
+                <dt>{title}</dt>
+                <dd>{what}</dd>
+              </div>
+            ))}
+          </dl>
+        </Section>
         <Section title="What it is not">
           <p>
-            It is not ready for real patients. That would need personal logins with a second factor, backups,
-            a paid AI plan, legal advice and an independent security audit. The{" "}
-            <a href={`${REPO}/blob/main/SECURITY.md`}>security page</a> lists threats, controls and known
+            It is not ready for real patients. That would need closed logins instead of open demo roles, a
+            licensed payment company, backups, a paid AI plan, legal advice and an independent security audit.
+            The <a href={`${REPO}/blob/main/SECURITY.md`}>security page</a> lists threats, controls and known
             limits.
           </p>
         </Section>

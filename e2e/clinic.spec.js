@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect } from "@playwright/test";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 
 /** Every test also fails on a script error, a blocked resource or a page wider than the screen. */
 const test = base.extend({
@@ -28,6 +28,12 @@ async function enter(page, role) {
   await expect(page.getByRole("heading", { name: /^Hello, / })).toBeVisible();
 }
 
+/** CloudFront wants the fingerprint of every body. The website adds it, so a direct request must too. */
+const signed = (body) => ({
+  "content-type": "application/json",
+  "x-amz-content-sha256": createHash("sha256").update(body).digest("hex"),
+});
+
 const tab = (page, name) => page.locator(".tabs").getByRole("link", { name, exact: true }).click();
 
 /** The WCAG 2.2 A and AA rules that a machine can judge. */
@@ -48,6 +54,29 @@ test("a visitor books a visit on the home page", async ({ page }) => {
   await page.locator("[role=group] .pick button").first().click();
   await page.getByRole("button", { name: "Confirm demo booking" }).click();
   await expect(page.getByText("Your demo visit is booked")).toBeVisible();
+});
+
+test("a visitor books with the keyboard alone", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "A phone has no Tab key.");
+  await page.goto("/");
+  await page.locator("[role=group] .pick button").first().waitFor();
+  /** Presses Tab until the wanted element has the focus, which must be visible. */
+  const reach = async (wanted) => {
+    for (let i = 0; i < 80; i++) {
+      await page.keyboard.press("Tab");
+      if (await wanted.evaluate((item) => item === document.activeElement)) {
+        const ring = await wanted.evaluate((item) => getComputedStyle(item).outlineStyle);
+        expect(ring, "the focus is visible").not.toBe("none");
+        return;
+      }
+    }
+    throw new Error("The keyboard never gets there");
+  };
+  await reach(page.locator("[role=group] .pick button").first());
+  await page.keyboard.press("Space");
+  await reach(page.getByRole("button", { name: "Confirm demo booking" }));
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Your demo visit is booked" })).toBeFocused();
 });
 
 test("a patient cancels a visit and gets a message", async ({ page }) => {
@@ -446,6 +475,117 @@ test("a completed visit uses supplies, drafts the order, and the goods arrive", 
   await expect(row(item).filter({ hasText: "reorder at" })).toContainText("60 piece");
 });
 
+/** The whole demo in one go, the way docs/PHASE-16.md shows it to people. */
+test("one visitor, from sign-up to working as a doctor", async ({ page, browser, request }, info) => {
+  test.skip(info.project.name !== "desktop", "Each part also runs on a phone, in its own test.");
+  test.setTimeout(180_000);
+  const press = (where, name) => where.getByRole("button", { name, exact: true }).click();
+  const open = async () => (await browser.newContext(info.project.use)).newPage();
+  const email = `kavya.${info.retry}@example.com`;
+  const owner = await open();
+  const ownerEmail = `omar.${info.retry}@example.com`;
+  await teamAccount(owner, "Omar Test", ownerEmail, () =>
+    request.post("/appoint-owner", { data: ownerEmail }),
+  );
+  const income = owner.locator(".facts div", { hasText: "Income" }).locator("dd");
+  const before = await income.textContent();
+
+  // Sign up, and book.
+  const password = page.getByLabel("Password", { exact: true });
+  await page.goto("/app.html");
+  await press(page, "Create account");
+  await page.getByLabel("Name").fill("Kavya Test");
+  await page.getByLabel("Email").fill(email);
+  await password.fill("Correct-horse-9");
+  await press(page, "Email me a code");
+  await page.getByLabel("Code from the email").fill("482913");
+  await press(page, "Confirm");
+  await expect(page.getByText("This is your own demo account")).toBeVisible();
+  await page.goto("/");
+  await page.getByRole("button", { name: /Book ?Tooth filling/ }).click();
+  await page.locator("[role=group] .pick button").first().click();
+  const [saved] = await Promise.all([
+    page.waitForResponse((answer) => answer.url().endsWith("/api/appointments")),
+    press(page, "Confirm demo booking"),
+  ]);
+  const visit = await saved.json();
+  await expect(page.getByText("Your demo visit is booked")).toBeVisible();
+
+  // The front desk. Its screen offers Check in on the day itself, so the test asks the API instead.
+  const desk = await open();
+  await enter(desk, "front desk");
+  const { token } = await (
+    await request.post("/api/demo-session", {
+      headers: signed('{"role":"staff"}'),
+      data: '{"role":"staff"}',
+    })
+  ).json();
+  for (const status of ["checked_in", "completed"]) {
+    const body = JSON.stringify({ status });
+    const answer = await request.patch(`/api/appointments/${visit.id}`, {
+      headers: { ...signed(body), "x-clinic-token": token },
+      data: body,
+    });
+    expect(answer.ok()).toBe(true);
+  }
+  await tab(desk, "Automation");
+  await expect(desk.getByText(/Tooth filling: .* left the stock/).first()).toBeVisible({ timeout: 25_000 });
+
+  // The bill made itself. Pay it, and the owner's income goes up.
+  await page.goto("/app.html#bills");
+  const bill = page.locator(".rows > li", { hasText: "Tooth filling" });
+  await bill.getByRole("link", { name: /^Pay now/ }).click();
+  await page.getByRole("button", { name: /^Pay ₹/ }).click();
+  await expect(page.getByLabel("Demo code")).toBeVisible();
+  await page.getByLabel("Demo code").fill(await page.locator(".pay p b").textContent());
+  await page.getByRole("button", { name: /^Approve/ }).click();
+  await expect(page.getByRole("heading", { name: "Payment received" })).toBeVisible();
+  await tab(page, "Messages");
+  await expect(page.getByText(/paid online \(demo\)/).first()).toBeVisible({ timeout: 25_000 });
+  await expect(income).not.toHaveText(before, { timeout: 40_000 });
+
+  // A forgotten password.
+  await press(page, "Sign out");
+  await press(page, "Sign in");
+  await press(page, "Forgot password?");
+  await page.getByLabel("Email").fill(email);
+  await press(page, "Email me a code");
+  await page.getByLabel("Code from the email").fill("482913");
+  await page.getByLabel("New password").fill("Better-horse-10");
+  await press(page, "Save and sign in");
+
+  // The second code, a request, and the owner's yes.
+  await tab(page, "Account");
+  await press(page, "Set it up");
+  await password.fill("Better-horse-10");
+  await press(page, "Show the QR code");
+  const key = (await page.locator(".key").textContent()).replaceAll(" ", "");
+  await page.getByLabel("Code from the app").fill(appCode(key));
+  await press(page, "Turn on");
+  await press(page, "Ask for a role");
+  await page.locator("select[name=role]").selectOption("doctor");
+  await press(page, "Send request");
+  await expect(page.getByText("Waiting for the clinic's owner")).toBeVisible();
+  await tab(owner, "Team");
+  await owner
+    .locator("li", { hasText: "Wants to work as: doctor" })
+    .filter({ hasNotText: "(sample)" })
+    .getByRole("button", { name: "Approve" })
+    .first()
+    .click();
+  await expect(owner.getByRole("button", { name: "End role" }).first()).toBeVisible();
+  await press(page, "Sign out");
+  await press(page, "Sign in");
+  await page.getByLabel("Email").fill(email);
+  await password.fill("Better-horse-10");
+  await press(page, "Sign in");
+  await page.getByLabel("Code from the app").fill(appCode(key, 1));
+  await press(page, "Sign in");
+  await expect(page.getByText("You work here as: doctor")).toBeVisible();
+  await expect(page.locator(".tabs").getByRole("link", { name: "Patients" })).toBeVisible();
+  await Promise.all([owner, desk].map((other) => other.context().close()));
+});
+
 test("a dentist opens a record and adds a note", async ({ page }) => {
   await enter(page, "doctor");
   await tab(page, "Patients"); // Not Today, which is empty on Sundays.
@@ -470,32 +610,66 @@ test("a visitor's job never reaches the public website", async ({ page }) => {
 
 const SCREENS = {
   patient: ["Visits", "My record", "Bills", "Messages", "AI assistant"],
-  "front desk": ["Today", "Patients", "Bills", "Stock", "My shifts", "Automation"],
-  doctor: ["Today", "Patients"],
-  accountant: ["Overview", "Expenses", "Stock"],
-  admin: ["Overview", "Team", "Hiring", "Audit log"],
+  "front desk": ["Today", "Patients", "Bills", "Stock", "My shifts", "Automation", "AI assistant"],
+  doctor: ["Today", "Patients", "Stock", "My shifts", "AI assistant"],
+  accountant: ["Overview", "Bills", "Expenses", "Stock", "My shifts"],
+  admin: [
+    "Overview",
+    "Today",
+    "Patients",
+    "Bills",
+    "Expenses",
+    "Stock",
+    "Team",
+    "Hiring",
+    "Audit log",
+    "Automation",
+    "AI assistant",
+  ],
 };
 
+/** The smallest phone in use, which is also how a wide screen looks at 400% zoom. Nothing may stick out. */
+async function fitsSmallPhone(page) {
+  const before = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 640 });
+  const out = await page.evaluate(() =>
+    [...document.querySelectorAll("main *, nav *")]
+      .filter((item) => {
+        const box = item.getBoundingClientRect();
+        const scrolls = item.closest(".tabs, .chart, .off-screen") !== null;
+        return box.width > 0 && box.height > 0 && !scrolls && (box.right > 321 || box.left < -1);
+      })
+      .map((item) => `${item.tagName} ${item.className} ${item.textContent.slice(0, 30)}`),
+  );
+  expect(out, "wider than a small phone").toEqual([]);
+  await page.setViewportSize(before);
+}
+
 for (const [role, names] of Object.entries(SCREENS)) {
-  test(`every ${role} screen is accessible`, async ({ page }) => {
+  test(`every ${role} screen is accessible and fits a small phone`, async ({ page }) => {
+    test.slow();
     await enter(page, role);
     for (const name of names) {
       await tab(page, name);
       await expect(page.locator(".panel h2").first()).toBeVisible();
       await page.waitForLoadState("networkidle");
       await accessible(page);
+      await fitsSmallPhone(page);
     }
   });
 }
 
-test("the login, careers and about pages are accessible", async ({ page }) => {
+test("the login, careers and about pages are accessible and fit a small phone", async ({ page }) => {
   await page.goto("/app.html");
   await expect(page.getByRole("heading", { name: "Choose a demo login" })).toBeVisible();
   await accessible(page);
+  await fitsSmallPhone(page);
   await page.goto("/careers.html");
   await expect(page.getByText("Dental assistant").first()).toBeVisible();
   await accessible(page);
+  await fitsSmallPhone(page);
   await page.goto("/about.html");
   await expect(page.getByText(/answered in \d+ ms/)).toBeVisible();
   await accessible(page);
+  await fitsSmallPhone(page);
 });
